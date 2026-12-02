@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestor · NEXUM PROJECTION</title>
+  <link rel="icon" href="img/nexum-icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/slides.css">
+  <link rel="stylesheet" href="css/gestor.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" id="brand"></div>
+    <nav class="tabs" role="tablist" aria-label="Seções">
+      <a class="tab" role="tab" href="#ao-vivo" data-tab="ao-vivo">Ao vivo</a>
+      <a class="tab" role="tab" href="#paineis" data-tab="paineis">Painéis</a>
+      <a class="tab" role="tab" href="#biblioteca" data-tab="biblioteca">Repositório</a>
+      <a class="tab" role="tab" href="#historico" data-tab="historico">Histórico</a>
+    </nav>
+    <div class="spacer"></div>
+    <span id="live-conn" class="conn-dot" title="Conexão em tempo real"></span>
+    <button class="btn btn-ghost btn-sm" id="btn-my-password" type="button"></button>
+    <button class="btn btn-ghost btn-sm" id="btn-logout" type="button"></button>
+  </header>
+
+  <!-- Ao vivo -->
+  <main class="page page-wide" id="tab-ao-vivo" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Ao vivo</h1>
+        <p class="muted">O que cada sala está projetando agora, o tempo de cada palestra e quem está conectado.</p>
+      </div>
+      <button class="btn btn-primary" id="btn-msg-all" type="button"></button>
+    </div>
+    <div id="live-grid" class="live-grid"></div>
+  </main>
+
+  <!-- Painéis -->
+  <main class="page" id="tab-paineis" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Painéis</h1>
+        <p class="muted">Cada painel é uma palestra, com login próprio e telas de projeção independentes.</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn btn-danger" id="btn-clear-all" type="button"></button>
+        <button class="btn" id="btn-branding" type="button"></button>
+        <button class="btn btn-primary" id="btn-new-panel" type="button"></button>
+      </div>
+    </div>
+    <div class="network-note hidden" id="network-note"></div>
+    <div id="panels" class="panels"></div>
+  </main>
+
+  <!-- Biblioteca -->
+  <main class="page" id="tab-biblioteca" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Repositório</h1>
+        <p class="muted">Vídeos e materiais da organização, aguardando o momento de uso. Os vídeos você põe na tela pelo "Controlar sala", sem aparecer nos slides do professor. PDFs e imagens o professor pode usar em "Adicionar conteúdo".</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn" id="btn-lib-link" type="button"></button>
+        <button class="btn btn-primary" id="btn-lib-upload" type="button"></button>
+        <input type="file" id="lib-input" multiple hidden accept=".pdf,.pptx,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.m4v">
+      </div>
+    </div>
+    <div id="lib-progress" class="lib-progress hidden"></div>
+    <div id="lib-grid" class="lib-grid"></div>
+  </main>
+
+  <!-- Histórico -->
+  <main class="page" id="tab-historico" hidden>
+    <div class="page-head">
+      <div>
+        <h1>Histórico</h1>
+        <p class="muted">Tudo o que foi feito no sistema, do mais recente para o mais antigo.</p>
+      </div>
+      <label class="history-filter"><span class="sr-only">Filtrar</span><select id="history-filter"></select></label>
+    </div>
+    <div class="card history-card">
+      <table class="history">
+        <thead><tr><th>Quando</th><th>Painel</th><th>Quem</th><th>O que aconteceu</th></tr></thead>
+        <tbody id="history-body"></tbody>
+      </table>
+      <div class="history-foot"><button class="btn btn-sm hidden" id="history-more" type="button">Carregar mais</button></div>
+    </div>
+  </main>
+
+  <script type="module" src="js/gestor.js"></script>
+</body>
+</html>

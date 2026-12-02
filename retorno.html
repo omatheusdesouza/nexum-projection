@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>TV de retorno</title>
+  <link rel="icon" href="img/nexum-icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/slides.css">
+  <link rel="stylesheet" href="css/retorno.css">
+</head>
+<body class="theme-dark retorno layout-split">
+  <main class="rt-grid">
+    <section class="rt-current" aria-label="Slide que a plateia vê">
+      <div class="rt-label"><span id="rt-current-label">No projetor</span><span id="rt-counter" class="rt-counter"></span></div>
+      <div class="rt-current-wrap">
+        <div id="rt-current" class="rt-view"></div>
+        <div id="rt-status" class="rt-status hidden" role="status"></div>
+      </div>
+    </section>
+
+    <section class="rt-timer-box" aria-label="Cronômetro">
+      <div id="rt-timer-title" class="rt-label">Tempo da palestra</div>
+      <div id="rt-timer" class="rt-timer">0:00</div>
+      <div id="rt-timer-sub" class="rt-timer-sub"></div>
+    </section>
+
+    <section class="rt-clock-box" aria-label="Hora atual">
+      <span id="rt-clock" class="rt-clock">--:--</span>
+      <span class="rt-label">hora atual</span>
+    </section>
+
+    <section class="rt-next-box" aria-label="Próximo slide">
+      <div class="rt-label">Próximo</div>
+      <div id="rt-next" class="rt-view rt-next"></div>
+    </section>
+
+    <section id="rt-notes-box" class="rt-notes-box hidden" aria-label="Anotações">
+      <div class="rt-label">Anotações</div>
+      <div id="rt-notes" class="rt-notes"></div>
+    </section>
+
+    <section id="rt-alert" class="rt-alert hidden" role="alert" aria-live="assertive"></section>
+  </main>
+
+  <div id="message" class="rt-message hidden" role="status"></div>
+  <button id="fs-hint" class="fs-hint hidden" type="button">Clique aqui para tela cheia</button>
+  <div id="conn" class="conn hidden" role="status"></div>
+  <script type="module" src="js/retorno.js"></script>
+</body>
+</html>

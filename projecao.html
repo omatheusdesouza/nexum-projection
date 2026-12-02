@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Projeção</title>
+  <link rel="icon" href="img/nexum-icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/slides.css">
+  <link rel="stylesheet" href="css/projecao.css">
+</head>
+<body class="theme-dark projection">
+  <div id="view"></div>
+  <div id="standby" class="mode-cover hidden"></div>
+  <div id="qr" class="qr-overlay hidden"></div>
+  <div id="black" class="mode-cover mode-black hidden"></div>
+  <div id="gvideo" class="gvideo hidden"></div>
+  <div id="message" class="proj-message hidden" role="status"></div>
+  <button id="fs-hint" class="fs-hint hidden" type="button">Clique aqui para tela cheia</button>
+  <div id="conn" class="conn hidden" role="status"></div>
+  <button id="sound-hint" class="sound-hint hidden" type="button">Clique aqui para ativar o som do vídeo</button>
+  <script type="module" src="js/projecao.js"></script>
+</body>
+</html>

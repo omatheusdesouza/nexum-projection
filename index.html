@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar · NEXUM PROJECTION</title>
+  <meta name="theme-color" content="#030b1a">
+  <link rel="icon" href="img/nexum-icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="theme-dark login-body">
+  <main class="login-page">
+    <img class="login-logo" src="img/nexum-logo.webp" alt="NEXUM PROJECTION. Projetando experiências, conectando conhecimento." width="1672" height="941">
+    <div class="card login-card">
+
+      <!-- Entrar -->
+      <form id="login-form" class="hidden" novalidate>
+        <h1>Entrar</h1>
+        <p class="lead">Use o login e a senha recebidos do gestor.</p>
+        <div class="form-error hidden" id="login-error" role="alert"></div>
+        <label class="field"><span>Login</span>
+          <input type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <label class="field"><span>Senha</span>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Entrar</button>
+      </form>
+
+      <!-- Primeiro acesso -->
+      <form id="setup-form" class="hidden" novalidate>
+        <h1>Criar acesso do gestor</h1>
+        <p class="lead">Este é o primeiro uso do sistema. Defina o login e a senha do gestor. Só o gestor cria painéis e troca senhas.</p>
+        <div class="form-error hidden" id="setup-error" role="alert"></div>
+        <label class="field"><span>Login do gestor</span>
+          <input type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          <small class="hint">Letras, números, ponto, hífen ou sublinhado. Sem espaços.</small>
+        </label>
+        <label class="field"><span>Senha</span>
+          <input type="password" name="password" autocomplete="new-password" required>
+          <small class="hint">Pelo menos 8 caracteres.</small>
+        </label>
+        <label class="field"><span>Repita a senha</span>
+          <input type="password" name="confirm" autocomplete="new-password" required>
+        </label>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Criar acesso e entrar</button>
+      </form>
+
+      <div id="setup-blocked" class="hidden">
+        <h1>Sistema ainda não configurado</h1>
+        <p class="lead">Por segurança, o acesso do gestor é criado no Supabase: abra o <strong>SQL Editor</strong> do seu projeto e rode<br><code>select nx_criar_gestor('seu.login', 'sua senha');</code><br>Depois, volte aqui e entre.</p>
+      </div>
+
+      <p class="login-foot">Acesso restrito a professores e gestão.</p>
+    </div>
+  </main>
+  <script type="module" src="js/login.js"></script>
+</body>
+</html>

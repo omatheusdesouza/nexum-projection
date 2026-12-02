@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel do professor · NEXUM PROJECTION</title>
+  <link rel="icon" href="img/nexum-icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/slides.css">
+  <link rel="stylesheet" href="css/painel.css">
+</head>
+<body class="theme-dark presenter">
+  <header class="topbar">
+    <div class="brand" id="brand"></div>
+    <div class="spacer"></div>
+    <button class="btn btn-primary" id="btn-project" type="button"></button>
+    <button class="btn btn-ghost btn-sm" id="btn-logout" type="button"></button>
+  </header>
+
+  <div id="gestor-bar" class="gestor-bar hidden" role="note"></div>
+  <div id="offline" class="offline-bar hidden" role="status">Sem conexão com o servidor. Tentando reconectar…</div>
+  <div id="fs-alert" class="fs-alert hidden" role="status"></div>
+  <div id="messages" class="msg-stack" aria-live="assertive"></div>
+
+  <main class="presenter-grid">
+    <!-- Slide no projetor -->
+    <section class="live-col" aria-label="Slide no projetor">
+      <div class="col-head">
+        <span class="badge badge-live"><span class="dot"></span>No projetor agora</span>
+        <span id="live-label" class="live-label"></span>
+        <div class="spacer"></div>
+        <div class="toolbar" role="toolbar" aria-label="Ferramentas da apresentação">
+          <button class="tool" id="t-black" type="button" title="Tela preta (tecla B)"></button>
+          <button class="tool" id="t-logo" type="button" title="Tela de espera com o logo (tecla W)"></button>
+          <span class="tool-sep"></span>
+          <button class="tool" id="t-pointer" type="button" title="Ponteiro (tecla L)"></button>
+          <button class="tool" id="t-pen" type="button" title="Caneta (tecla P)"></button>
+          <span class="pen-colors" id="pen-colors"></span>
+          <button class="tool" id="t-clear" type="button" title="Apagar o desenho (tecla E)"></button>
+          <span class="tool-sep"></span>
+          <button class="tool" id="t-share" type="button" title="Mostrar a tela do computador para a plateia"></button>
+        </div>
+      </div>
+      <div id="mode-banner" class="mode-banner hidden" role="status"></div>
+      <div id="qr-pill" class="qr-pill hidden" role="status"></div>
+      <div id="current" class="current-view"></div>
+
+      <div id="video-bar" class="video-bar hidden">
+        <button class="icon-btn vb-btn" id="vb-play" type="button" aria-label="Reproduzir"></button>
+        <button class="icon-btn vb-btn" id="vb-back" type="button" title="Voltar 10 segundos" aria-label="Voltar 10 segundos"></button>
+        <button class="icon-btn vb-btn" id="vb-fwd" type="button" title="Avançar 10 segundos" aria-label="Avançar 10 segundos"></button>
+        <button class="icon-btn vb-btn" id="vb-restart" type="button" title="Voltar ao início" aria-label="Voltar ao início do vídeo"></button>
+        <button class="icon-btn vb-btn" id="vb-loop" type="button" title="Repetir o vídeo sem parar" aria-label="Repetir o vídeo"></button>
+        <span class="vb-time" id="vb-time">0:00</span>
+        <input type="range" id="vb-seek" class="vb-seek" min="0" max="1000" value="0" step="1" aria-label="Posição do vídeo">
+        <span class="vb-time" id="vb-dur">0:00</span>
+      </div>
+      <div id="video-error" class="video-error hidden" role="alert"></div>
+
+      <div class="nav-bar">
+        <button class="btn btn-lg" id="btn-prev" type="button"></button>
+        <div class="counter" id="counter">–</div>
+        <button class="btn btn-lg btn-primary" id="btn-next" type="button"></button>
+      </div>
+    </section>
+
+    <!-- Lateral: cronômetro, próximo/preparado e anotações -->
+    <aside class="side-col">
+      <section class="card-dark timer-card" aria-label="Cronômetro">
+        <div class="timer-main">
+          <div>
+            <div class="timer-value" id="timer-value">0:00</div>
+            <div class="timer-sub" id="timer-sub"></div>
+          </div>
+          <div class="timer-clock"><span id="clock">--:--</span><small>agora</small></div>
+        </div>
+      </section>
+
+      <section class="card-dark preview-card" id="preview-card" aria-label="Próximo slide">
+        <div class="card-head">
+          <h2 id="preview-title">Próximo slide</h2>
+          <span id="preview-tag" class="badge hidden"></span>
+        </div>
+        <div id="preview" class="preview-view"></div>
+        <div id="prep-actions" class="prep-actions hidden">
+          <button class="btn btn-primary" id="btn-project-prepared" type="button"></button>
+          <button class="btn btn-ghost" id="btn-cancel-prepared" type="button">Cancelar</button>
+        </div>
+      </section>
+
+      <section class="card-dark notes-card" aria-label="Anotações">
+        <div class="card-head">
+          <h2 id="notes-title">Anotações</h2>
+          <span id="notes-status" class="notes-status"></span>
+        </div>
+        <textarea id="notes" class="notes" placeholder="Escreva aqui as anotações deste slide. Só você vê." spellcheck="true"></textarea>
+      </section>
+    </aside>
+
+    <!-- Todos os slides -->
+    <section class="filmstrip" aria-label="Slides da apresentação">
+      <div class="fs-head">
+        <h2 id="fs-title">Slides</h2>
+        <span class="fs-hint">Clique para preparar · duplo clique para projetar · arraste para reorganizar</span>
+        <div class="spacer"></div>
+        <div id="upload-progress" class="upload-progress hidden">
+          <span class="up-text" id="up-text">Enviando…</span>
+          <div class="up-bar"><div id="up-fill"></div></div>
+        </div>
+        <button class="btn btn-sm btn-ghost btn-danger" id="btn-clear-all" type="button"></button>
+        <button class="btn btn-sm" id="btn-add" type="button"></button>
+        <input type="file" id="file-input" multiple hidden
+          accept=".pdf,.pptx,.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm,.mov,.m4v">
+      </div>
+      <div id="thumbs" class="thumbs"></div>
+      <div id="drop" class="drop-overlay hidden">Solte os arquivos para adicionar no final</div>
+    </section>
+  </main>
+
+  <script type="module" src="js/painel.js"></script>
+</body>
+</html>

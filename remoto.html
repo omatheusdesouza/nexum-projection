@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0f13">
+  <title>Controle remoto · NEXUM PROJECTION</title>
+  <link rel="icon" href="img/nexum-icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/slides.css">
+  <link rel="stylesheet" href="css/remoto.css">
+</head>
+<body class="theme-dark remote">
+  <header class="r-head">
+    <div class="r-title"><strong id="r-name">Controle remoto</strong><span id="r-count">–</span></div>
+    <span id="r-conn" class="r-conn" title="Conexão"></span>
+  </header>
+
+  <div id="r-offline" class="r-offline hidden">Sem conexão. Tentando reconectar…</div>
+  <div id="r-messages" class="r-messages"></div>
+  <div id="r-mode" class="r-mode hidden"></div>
+
+  <main class="r-main">
+    <div id="r-current" class="r-current"></div>
+
+    <div class="r-timer-row">
+      <span id="r-timer" class="r-timer">0:00</span>
+      <span id="r-timer-sub" class="r-timer-sub"></span>
+    </div>
+
+    <div class="r-nav">
+      <button id="r-prev" class="r-big" type="button" aria-label="Slide anterior"></button>
+      <button id="r-next" class="r-big r-primary" type="button" aria-label="Próximo slide"></button>
+    </div>
+
+    <div class="r-modes">
+      <button id="r-black" class="r-small" type="button">Tela preta</button>
+      <button id="r-logo" class="r-small" type="button">Tela de espera</button>
+    </div>
+
+    <details class="r-more" open>
+      <summary>Próximo slide e anotações</summary>
+      <div id="r-next-view" class="r-next-view"></div>
+      <div id="r-notes" class="r-notes"></div>
+    </details>
+
+    <a href="painel.html" id="r-full" class="r-full">Abrir o painel completo</a>
+  </main>
+
+  <script type="module" src="js/remoto.js"></script>
+</body>
+</html>

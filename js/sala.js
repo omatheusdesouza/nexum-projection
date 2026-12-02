@@ -1,0 +1,470 @@
+// Controle da sala (gestor): programação, pausa, cronômetro, música, QR code e vídeos do repositório.
+import { io } from './socket.js';
+import { api, h, icon, toast, formDialog, confirmDialog, openModal, fmtDuration, durationInput } from './ui.js';
+import { noteServerTime, serverNow } from './slides.js';
+import { messageDialog } from './gestor-tools.js';
+
+const panelId = Number(new URLSearchParams(location.search).get('id'));
+const $ = (id) => document.getElementById(id);
+const state = { panel: null, screens: [], live: null, timer: null, moments: [], qrLinks: [], library: [], tvAlert: null };
+const projScreens = () => state.screens.filter((s) => s.kind !== 'retorno');
+const tvScreens = () => state.screens.filter((s) => s.kind === 'retorno');
+
+const KINDS = { checkin: 'Check-in', palestra: 'Palestra', coffee: 'Coffee break', pausa: 'Pausa', outro: 'Outro' };
+const MUSIC = { animada: 'Animada', cafe: 'Café', calma: 'Calma' };
+
+const clock = (ms) => {
+  const neg = ms < 0;
+  const s = Math.floor(Math.abs(ms) / 1000);
+  const hh = Math.floor(s / 3600);
+  const mm = Math.floor((s % 3600) / 60);
+  const t = hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${mm}:${String(s % 60).padStart(2, '0')}`;
+  return neg ? `+${t}` : t;
+};
+const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+function send(ev, msg) {
+  return new Promise((resolve) => {
+    if (!socket.connected) { toast('Sem conexão com o servidor.', 'error'); resolve(false); return; }
+    socket.emit(ev, msg, (r) => {
+      if (r && !r.ok) { toast(r.error, 'error'); resolve(false); } else resolve(true);
+    });
+  });
+}
+
+// ---------- Cabeçalho ----------
+
+$('btn-back').append(icon('prev'), 'Voltar');
+$('btn-open-proj').append(icon('external'), 'Abrir projeção');
+$('btn-open-panel').append(icon('monitor'), 'Painel do professor');
+$('btn-open-proj').addEventListener('click', () => {
+  const s = projScreens()[0];
+  if (s) window.open(`projecao.html?t=${encodeURIComponent(s.token)}`, `projecao-${s.id}`, 'popup=yes,width=1280,height=760');
+});
+$('btn-open-tv').append(icon('monitor'), 'Abrir TV de retorno');
+$('btn-open-tv').addEventListener('click', () => {
+  const s = tvScreens()[0];
+  if (s) window.open(`retorno.html?t=${encodeURIComponent(s.token)}`, `projecao-${s.id}`, 'popup=yes,width=1280,height=760');
+});
+$('btn-open-panel').addEventListener('click', () => window.open(`painel.html?painel=${panelId}`, `painel-${panelId}`));
+$('btn-msg').append(icon('edit'), 'Enviar mensagem');
+$('btn-msg').addEventListener('click', () => messageDialog([{ id: panelId, name: state.panel ? state.panel.name : '', active: true }], [panelId]));
+$('btn-clear-alert').append(icon('close'), 'Tirar da TV');
+$('btn-clear-alert').addEventListener('click', () => send('tvalert:clear', {}));
+
+// ---------- Alerta na TV de retorno ----------
+
+function renderAlert() {
+  const a = state.tvAlert;
+  const hasTv = tvScreens().length > 0;
+  $('btn-open-tv').classList.toggle('hidden', !hasTv);
+  $('a-help').textContent = hasTv
+    ? 'A mensagem aparece no painel do professor e, em destaque, na TV de retorno. Na TV, ela fica até você tirar.'
+    : 'A mensagem aparece no painel do professor. Para mostrar também numa TV de retorno, crie uma na aba Painéis.';
+  const st = $('a-state');
+  st.textContent = a ? 'Na TV agora' : hasTv ? 'TV sem alerta' : '';
+  st.className = `badge ${a ? 'badge-warn' : ''}`;
+  st.classList.toggle('hidden', !a && !hasTv);
+  $('a-now').classList.toggle('hidden', !a);
+  if (a) $('a-now').replaceChildren(h('span', { class: 'small muted', text: `Enviada às ${hhmm(a.createdAt)}` }), h('strong', { text: a.text }));
+  $('btn-clear-alert').classList.toggle('hidden', !a);
+}
+
+// ---------- O que a plateia vê ----------
+
+function audienceSees() {
+  const l = state.live;
+  if (!l) return ['', ''];
+  if (l.gvideo) return ['Vídeo da organização', `Passando "${l.gvideo.item.label}"${l.gvideo.playing ? '' : ' (pausado)'}.`];
+  if (l.mode === 'black') return ['Tela preta', 'O professor apagou a tela.'];
+  if (l.mode === 'break') return ['Pausa', `Contagem da pausa até ${hhmm(l.breakUntil)}.`];
+  if (l.moment && l.moment.kind !== 'palestra') return [l.moment.title, 'Contagem do momento da programação.'];
+  if (l.mode === 'share') return ['Tela do professor', 'O professor está mostrando a tela do computador.'];
+  if (l.mode === 'logo') return ['Tela de espera', 'O professor pôs a tela de espera.'];
+  if (l.slide) return ['Palestra', 'Slides do professor.'];
+  return ['Tela de espera', 'Nenhum slide projetado ainda.'];
+}
+
+function renderStatus() {
+  const [title, text] = audienceSees();
+  const b = $('s-status');
+  b.textContent = title;
+  b.className = `badge ${state.live && state.live.gvideo ? 'badge-live' : state.live && state.live.slide && title === 'Palestra' ? 'badge-ok' : 'badge-warn'}`;
+  const extra = [];
+  if (state.live && state.live.qr) extra.push(`QR "${state.live.qr.label || state.live.qr.url}" na tela`);
+  if (state.live && state.live.music && state.live.music.on) extra.push(`música ${MUSIC[state.live.music.style]} ligada`);
+  $('s-status-text').textContent = [text, ...extra].join(' · ');
+}
+
+// ---------- Programação ----------
+
+$('btn-edit-moments').append(icon('edit'), 'Editar programação');
+$('btn-edit-moments').addEventListener('click', editMoments);
+$('btn-prev-moment').append(icon('prev'), 'Voltar um momento');
+$('btn-prev-moment').addEventListener('click', () => send('moment', { dir: -1 }));
+$('btn-end-program').append(icon('close'), 'Encerrar programação');
+$('btn-end-program').addEventListener('click', async () => {
+  const yes = await confirmDialog({ title: 'Encerrar a programação?', description: 'A sala sai da sequência de momentos e passa a mostrar só o conteúdo do professor.', confirmLabel: 'Encerrar' });
+  if (yes) send('moment', { end: true });
+});
+$('btn-next-moment').addEventListener('click', () => send('moment', { dir: 1 }));
+
+function renderMoments() {
+  const cur = state.live && state.live.moment;
+  const list = state.moments;
+  const now = $('moment-now');
+  const curIdx = cur ? list.findIndex((m) => m.id === cur.id) : -1;
+  if (!list.length) {
+    now.replaceChildren(h('div', { class: 'mn-sub', text: 'Sem programação. Crie os momentos (check-in, palestra, coffee break...) para controlar a sala passo a passo.' }));
+  } else if (!cur) {
+    now.replaceChildren(h('div', { class: 'mn-title', text: 'Programação não iniciada' }), h('div', { class: 'mn-sub', text: 'Clique em "Começar" para liberar o primeiro momento.' }));
+  } else {
+    const left = cur.startedAt + cur.durationMin * 60e3 - serverNow();
+    now.className = `moment-now${left < 0 ? ' over' : ''}`;
+    now.replaceChildren(
+      h('div', { class: 'mn-sub', text: `Agora (${curIdx + 1} de ${list.length}) · ${KINDS[cur.kind] || ''}` }),
+      h('div', { class: 'mn-title', text: cur.title }),
+      h('div', { class: 'mn-time', id: 'mn-time', text: clock(left) }),
+      h('div', { class: 'mn-sub', text: left < 0 ? 'Tempo previsto já passou: avance quando quiser.' : `Previsto até ${hhmm(cur.startedAt + cur.durationMin * 60e3)}` }));
+  }
+  const next = cur ? list[curIdx + 1] : list[0];
+  const nb = $('btn-next-moment');
+  nb.replaceChildren(icon('next'), next ? (cur ? `Liberar próximo: ${next.title}` : `Começar: ${next.title}`) : 'Fim da programação');
+  nb.disabled = !next;
+  $('btn-prev-moment').classList.toggle('hidden', !cur || curIdx <= 0);
+  $('btn-end-program').classList.toggle('hidden', !cur);
+
+  // Horários previstos a partir do momento atual.
+  let t = cur ? cur.startedAt + cur.durationMin * 60e3 : null;
+  $('moments').replaceChildren(...list.map((m, i) => {
+    let when = fmtDuration(m.durationMin);
+    if (cur && i > curIdx) { when = `${hhmm(t)} · ${fmtDuration(m.durationMin)}`; t += m.durationMin * 60e3; }
+    const go = h('button', { class: 'btn btn-sm btn-ghost', type: 'button', title: 'Ir direto para este momento' }, 'Ir');
+    go.addEventListener('click', async () => {
+      const yes = await confirmDialog({ title: `Ir para "${m.title}"?`, description: 'A tela da plateia muda na hora.', confirmLabel: 'Ir para este momento' });
+      if (yes) send('moment', { id: m.id });
+    });
+    return h('li', { class: i === curIdx ? 'current' : i < curIdx ? 'done' : '' },
+      h('span', { class: 'mi-n', text: String(i + 1) }),
+      h('div', {}, h('strong', { text: m.title }), h('div', { class: 'mi-kind', text: `${KINDS[m.kind]}${m.music ? ' · com música' : ''}` })),
+      h('span', { class: 'mi-time', text: when }),
+      i === curIdx ? h('span', { class: 'badge badge-live', text: 'AGORA' }) : go);
+  }));
+}
+
+const TEMPLATE = [
+  { kind: 'checkin', title: 'Check-in', durationMin: 30, music: true },
+  { kind: 'palestra', title: 'Palestra', durationMin: 50, music: false },
+  { kind: 'coffee', title: 'Coffee break', durationMin: 20, music: true },
+  { kind: 'palestra', title: 'Palestra – 2ª parte', durationMin: 50, music: false },
+  { kind: 'outro', title: 'Encerramento', durationMin: 10, music: true },
+];
+
+function editMoments() {
+  let rows = state.moments.map((m) => ({ ...m }));
+  const list = h('div');
+  const err = h('div', { class: 'form-error hidden', role: 'alert' });
+  const draw = () => {
+    list.replaceChildren(h('div', { class: 'mo-head' }, h('span', { text: 'Tipo' }), h('span', { text: 'Nome que aparece na tela' }), h('span', { text: 'Duração (horas e minutos)' }), h('span', { text: 'Música' }), h('span')),
+      ...rows.map((r, i) => {
+        const kind = h('select', {}, Object.entries(KINDS).map(([v, l]) => h('option', { value: v, text: l })));
+        kind.value = r.kind;
+        kind.addEventListener('change', () => {
+          r.kind = kind.value;
+          if (!r.title || Object.values(KINDS).includes(r.title)) { r.title = KINDS[r.kind]; }
+          r.music = ['coffee', 'pausa', 'checkin'].includes(r.kind);
+          draw();
+        });
+        const title = h('input', { type: 'text', maxlength: '60' });
+        title.value = r.title;
+        title.addEventListener('input', () => { r.title = title.value; });
+        const dur = durationInput(r.durationMin, { label: `Duração de ${r.title || 'momento'}`, onChange: (v) => { r.durationMin = v === '' ? 0 : v; } }).el;
+        const mus = h('select', {}, h('option', { value: '1', text: 'Com música' }), h('option', { value: '0', text: 'Sem música' }));
+        mus.value = r.music ? '1' : '0';
+        mus.addEventListener('change', () => { r.music = mus.value === '1'; });
+        const up = h('button', { class: 'icon-btn', type: 'button', title: 'Subir', 'aria-label': 'Subir' }, icon('prev'));
+        const del = h('button', { class: 'icon-btn danger', type: 'button', title: 'Remover', 'aria-label': 'Remover' }, icon('trash'));
+        up.disabled = i === 0;
+        up.addEventListener('click', () => { [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); });
+        del.addEventListener('click', () => { rows.splice(i, 1); draw(); });
+        return h('div', { class: 'mo-row' }, kind, title, dur, mus, h('div', { class: 'mo-btns' }, up, del));
+      }));
+  };
+  draw();
+  const add = h('button', { class: 'btn btn-sm', type: 'button' }, icon('plus'), 'Adicionar momento');
+  add.addEventListener('click', () => { rows.push({ kind: 'palestra', title: 'Palestra', durationMin: 45, music: false }); draw(); });
+  const tpl = h('button', { class: 'btn btn-sm btn-ghost', type: 'button' }, 'Usar modelo pronto');
+  tpl.addEventListener('click', () => { rows = TEMPLATE.map((m) => ({ ...m })); draw(); });
+  const save = h('button', { class: 'btn btn-primary', type: 'button' }, icon('check'), 'Salvar programação');
+  const m = openModal({
+    title: 'Programação da sala',
+    description: 'A sequência de momentos e quanto tempo cada um dura. Na sala, cada momento só começa quando você liberar. Nos momentos que não são palestra, a tela mostra o nome e a contagem regressiva.',
+    content: [err, list, h('div', { class: 'row-actions' }, add, tpl)],
+    wide: true,
+    closeLabel: 'Cancelar',
+    footer: [],
+  });
+  m.el.classList.add('modal-moments');
+  m.el.querySelector('.modal-foot').append(save);
+  save.addEventListener('click', async () => {
+    err.classList.add('hidden');
+    try {
+      state.moments = await api(`/api/gestor/panels/${panelId}/moments`, { method: 'PUT', body: { moments: rows } });
+      m.close();
+      toast('Programação salva.', 'ok');
+      renderMoments();
+    } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+  });
+}
+
+// ---------- Cronômetro ----------
+
+$('t-reset').append(icon('reset'), 'Zerar');
+$('t-toggle').addEventListener('click', () => send('timer', { action: state.timer && state.timer.running ? 'pause' : 'start' }));
+$('t-reset').addEventListener('click', async () => {
+  const yes = await confirmDialog({ title: 'Zerar o cronômetro da palestra?', description: 'Ele volta para o início e só começa de novo quando você clicar em "Iniciar cronômetro".', confirmLabel: 'Zerar' });
+  if (yes) send('timer', { action: 'reset' });
+});
+
+function renderTimer() {
+  const t = state.timer;
+  if (!t) return;
+  const elapsed = t.elapsed + (t.running && t.startedAt ? Math.max(0, serverNow() - t.startedAt) : 0);
+  const el = $('t-value');
+  el.className = 'big-time';
+  if (t.durationMin) {
+    const rem = t.durationMin * 60e3 - elapsed;
+    el.textContent = clock(rem);
+    if (rem < 0) el.classList.add('over'); else if (rem <= 300e3) el.classList.add('danger'); else if (rem <= 600e3) el.classList.add('warn');
+    $('t-sub').textContent = `Duração ${fmtDuration(t.durationMin)} · decorrido ${clock(elapsed)}`;
+  } else {
+    el.textContent = clock(elapsed);
+    $('t-sub').textContent = 'Sem duração definida (defina na programação ou em "Duração da palestra").';
+  }
+  const st = $('t-state');
+  st.textContent = t.running ? 'Contando' : t.started ? 'Pausado' : 'Aguardando você iniciar';
+  st.className = `badge ${t.running ? 'badge-ok' : 'badge-warn'}`;
+  const label = t.running ? 'Pausar' : t.started ? 'Retomar' : 'Iniciar cronômetro';
+  if ($('t-toggle').dataset.label !== label) {
+    $('t-toggle').dataset.label = label;
+    $('t-toggle').replaceChildren(icon(t.running ? 'pause' : 'play'), label);
+  }
+  // Antes de começar, o botão de iniciar fica em destaque.
+  $('t-toggle').classList.toggle('btn-primary', !t.running);
+  $('t-reset').disabled = !t.started;
+}
+
+// ---------- Pausa ----------
+
+function renderBreak() {
+  const l = state.live;
+  const box = $('b-actions');
+  const active = l && l.mode === 'break';
+  const st = $('b-state');
+  st.textContent = active ? `Na tela · ${clock(l.breakUntil - serverNow())}` : 'Desligada';
+  st.className = `badge ${active ? 'badge-warn' : ''}`;
+  const key = active ? 'on' : 'off';
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  if (active) {
+    const plus = h('button', { class: 'btn btn-sm', type: 'button' }, '+5 min');
+    plus.addEventListener('click', () => send('break', { add: 5 }));
+    const end = h('button', { class: 'btn btn-sm btn-primary', type: 'button' }, 'Encerrar pausa');
+    end.addEventListener('click', () => send('break', { end: true }));
+    box.replaceChildren(plus, end);
+  } else {
+    const btns = [5, 10, 15].map((m) => {
+      const b = h('button', { class: 'btn btn-sm', type: 'button' }, `${m} min`);
+      b.addEventListener('click', () => send('break', { minutes: m, music: true }));
+      return b;
+    });
+    const other = h('button', { class: 'btn btn-sm btn-ghost', type: 'button' }, 'Outra…');
+    other.addEventListener('click', async () => {
+      const v = await formDialog({
+        title: 'Pausa', submitLabel: 'Começar pausa',
+        fields: [
+          { name: 'minutes', label: 'Minutos', value: '20' },
+          { name: 'music', label: 'Música', type: 'select', value: 'sim', options: [{ value: 'sim', label: 'Com música' }, { value: 'nao', label: 'Sem música' }] },
+        ],
+      });
+      if (v) send('break', { minutes: Number(v.minutes), music: v.music === 'sim' });
+    });
+    box.replaceChildren(...btns, other);
+  }
+}
+
+// ---------- Música ----------
+
+$('m-toggle').addEventListener('click', () => send('music', { on: !(state.live && state.live.music.on) }));
+$('m-style').addEventListener('change', () => send('music', { style: $('m-style').value }));
+$('m-up').addEventListener('click', () => send('music', { volume: Math.min(1, state.live.music.volume + 0.1) }));
+$('m-down').addEventListener('click', () => send('music', { volume: Math.max(0.05, state.live.music.volume - 0.1) }));
+
+function renderMusic() {
+  const m = state.live && state.live.music;
+  if (!m) return;
+  const suppressed = m.on && (state.live.gvideo && state.live.gvideo.playing);
+  $('m-state').textContent = m.on ? (suppressed ? 'Aguardando o vídeo terminar' : 'Tocando') : 'Desligada';
+  $('m-state').className = `badge ${m.on ? 'badge-ok' : ''}`;
+  $('m-toggle').replaceChildren(icon(m.on ? 'pause' : 'play'), m.on ? 'Desligar' : 'Ligar música');
+  $('m-style').value = m.style;
+  $('m-vol').textContent = `${Math.round(m.volume * 100)}%`;
+}
+
+// ---------- QR code ----------
+
+function renderQR() {
+  const qr = state.live && state.live.qr;
+  $('q-state').textContent = qr ? `Na tela: ${qr.label || 'link'}${qr.size === 'big' ? ' (tela inteira)' : ''}` : 'Desligado';
+  $('q-state').className = `badge ${qr ? 'badge-ok' : ''}`;
+  const box = $('q-actions');
+  const key = JSON.stringify([qr && qr.url, qr && qr.size, state.qrLinks]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const btns = state.qrLinks.map((l) => {
+    const b = h('button', { class: `btn btn-sm${qr && qr.url === l.url ? ' btn-primary' : ''}`, type: 'button' }, l.label);
+    b.addEventListener('click', () => send('qr', { url: l.url, label: l.label, size: qr ? qr.size : 'normal' }));
+    return b;
+  });
+  const other = h('button', { class: 'btn btn-sm btn-ghost', type: 'button' }, 'Outro link…');
+  other.addEventListener('click', async () => {
+    const v = await formDialog({
+      title: 'QR code na tela', submitLabel: 'Mostrar',
+      fields: [{ name: 'url', label: 'Link', type: 'url' }, { name: 'label', label: 'Texto embaixo do QR', required: false }],
+    });
+    if (v) send('qr', { url: v.url.trim(), label: v.label, size: 'normal' });
+  });
+  const edit = h('button', { class: 'btn btn-sm btn-ghost', type: 'button' }, icon('edit'), 'Links prontos');
+  edit.addEventListener('click', editQrLinks);
+  const extra = [];
+  if (qr) {
+    const size = h('button', { class: 'btn btn-sm', type: 'button' }, qr.size === 'big' ? 'Diminuir (canto)' : 'Tela inteira');
+    size.addEventListener('click', () => send('qr', { size: qr.size === 'big' ? 'normal' : 'big' }));
+    const off = h('button', { class: 'btn btn-sm btn-danger', type: 'button' }, 'Tirar da tela');
+    off.addEventListener('click', () => send('qr', { clear: true }));
+    extra.push(size, off);
+  }
+  box.replaceChildren(...btns, other, ...extra, edit);
+}
+
+async function editQrLinks() {
+  const links = state.qrLinks;
+  const fields = [];
+  for (let i = 0; i < 4; i++) {
+    fields.push(
+      { name: `label${i}`, label: `Link ${i + 1}: nome`, value: links[i] ? links[i].label : '', required: false },
+      { name: `url${i}`, label: `Link ${i + 1}: endereço`, type: 'url', value: links[i] ? links[i].url : '', required: false });
+  }
+  const ok = await formDialog({
+    title: 'Links prontos do QR code', submitLabel: 'Salvar', fields,
+    onSubmit: (v) => {
+      const list = [0, 1, 2, 3].map((i) => ({ label: v[`label${i}`].trim(), url: v[`url${i}`].trim() })).filter((l) => l.label || l.url);
+      return api(`/api/gestor/panels/${panelId}`, { method: 'PATCH', body: { qrLinks: list } });
+    },
+  });
+  if (ok) toast('Links salvos.', 'ok');
+}
+
+// ---------- Vídeos do repositório ----------
+
+$('btn-repo').append(icon('upload'), 'Enviar vídeos');
+
+async function loadLibrary() {
+  try {
+    state.library = (await api('/api/gestor/library')).filter((i) => i.kind === 'video' || i.kind === 'link');
+  } catch (err) { toast(err.message, 'error'); }
+  renderVideos(true);
+}
+
+function renderVideos(force) {
+  const gv = state.live && state.live.gvideo;
+  const now = $('gv-now');
+  now.classList.toggle('hidden', !gv);
+  const key = gv ? `${gv.item.id}|${gv.playing}|${gv.loop}` : '';
+  if (gv && (force || now.dataset.key !== key)) {
+    now.dataset.key = key;
+    const play = h('button', { class: 'btn btn-sm', type: 'button' }, icon(gv.playing ? 'pause' : 'play'), gv.playing ? 'Pausar' : 'Continuar');
+    play.addEventListener('click', () => send('gvideo', { action: gv.playing ? 'pause' : 'resume' }));
+    const restart = h('button', { class: 'btn btn-sm', type: 'button' }, icon('restart'), 'Do início');
+    restart.addEventListener('click', () => send('gvideo', { action: 'seek', time: 0 }));
+    const loop = h('button', { class: 'btn btn-sm', type: 'button' }, icon('refresh'), gv.loop ? 'Repetindo' : 'Repetir');
+    loop.addEventListener('click', () => send('gvideo', { action: 'loop', loop: !gv.loop }));
+    const stop = h('button', { class: 'btn btn-sm', type: 'button' }, icon('close'), 'Tirar da tela');
+    stop.addEventListener('click', () => send('gvideo', { action: 'stop' }));
+    now.replaceChildren(h('strong', { text: `Na tela: ${gv.item.label}` }),
+      h('span', { class: 'small', text: gv.loop ? 'Em repetição até você tirar da tela.' : 'Sai da tela sozinho quando terminar.' }),
+      h('div', { class: 'row-actions' }, play, restart, loop, stop));
+  }
+  if (!gv) now.dataset.key = '';
+  if (!force) return;
+  const list = $('gv-list');
+  if (!state.library.length) {
+    list.replaceChildren(h('p', { class: 'muted small', text: 'Nenhum vídeo no repositório ainda. Envie pela aba "Repositório" da área do gestor.' }));
+    return;
+  }
+  list.replaceChildren(...state.library.map((it) => {
+    const playBtn = h('button', { class: 'btn btn-sm btn-primary', type: 'button' }, icon('play'), 'Tocar agora');
+    playBtn.addEventListener('click', () => send('gvideo', { action: 'play', itemId: it.id, loop: false }));
+    const loopBtn = h('button', { class: 'btn btn-sm btn-ghost', type: 'button', title: 'Tocar em repetição' }, icon('refresh'));
+    loopBtn.addEventListener('click', () => send('gvideo', { action: 'play', itemId: it.id, loop: true }));
+    return h('div', { class: 'gv-item' }, icon('video'),
+      h('div', {}, h('strong', { text: it.label, title: it.label }), h('span', { text: it.kind === 'link' ? it.linkName : 'Arquivo de vídeo' })),
+      playBtn, loopBtn);
+  }));
+}
+
+// ---------- Tempo real ----------
+
+const socket = io({ auth: { kind: 'painel', panelId } });
+socket.on('connect', () => { $('s-conn').className = 'conn-dot on'; });
+socket.on('disconnect', () => { $('s-conn').className = 'conn-dot off'; });
+socket.on('connect_error', (err) => {
+  if (['nao-autenticado', 'nao-autorizado'].includes(err.message)) { location.href = 'index.html'; return; }
+  if (err.message === 'painel-inexistente') { location.href = 'gestor.html'; return; }
+  $('s-conn').className = 'conn-dot off';
+  setTimeout(() => { if (!socket.connected) socket.connect(); }, 4000);
+});
+
+function renderAll() {
+  renderAlert();
+  renderStatus();
+  renderMoments();
+  renderTimer();
+  renderBreak();
+  renderMusic();
+  renderQR();
+  renderVideos(false);
+}
+
+socket.on('snapshot', (s) => {
+  noteServerTime(s.live && s.live.serverNow);
+  state.panel = s.panel;
+  state.screens = s.screens;
+  state.live = s.live;
+  state.timer = s.timer;
+  state.moments = s.moments || [];
+  state.qrLinks = s.qrLinks || [];
+  state.tvAlert = s.tvAlert || null;
+  $('s-name').textContent = `Controle da sala · ${s.panel.name}`;
+  document.title = `${s.panel.name} · Controle da sala`;
+  const scr = projScreens()[0];
+  const src = scr ? `projecao.html?t=${encodeURIComponent(scr.token)}&espelho=1` : '';
+  if (scr && $('mirror').dataset.src !== src) { $('mirror').src = src; $('mirror').dataset.src = src; }
+  renderAll();
+});
+socket.on('live', (l) => { noteServerTime(l.serverNow); state.live = l; renderAll(); });
+socket.on('timer', (t) => { noteServerTime(t.serverNow); state.timer = t; renderTimer(); });
+socket.on('moments', (m) => { state.moments = m; renderMoments(); });
+socket.on('qrLinks', (links) => { state.qrLinks = links; renderQR(); });
+socket.on('tvalert', (a) => { state.tvAlert = a; renderAlert(); });
+
+setInterval(() => {
+  if (!state.live) return;
+  renderTimer();
+  renderBreak();
+  const el = document.getElementById('mn-time');
+  const cur = state.live.moment;
+  if (el && cur) el.textContent = clock(cur.startedAt + cur.durationMin * 60e3 - serverNow());
+}, 500);
+
+loadLibrary();

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Controle da sala · NEXUM PROJECTION</title>
+  <link rel="icon" href="img/nexum-icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/sala.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="btn btn-ghost btn-sm" href="gestor.html#ao-vivo" id="btn-back"></a>
+    <div class="brand"><span id="s-name">Controle da sala</span></div>
+    <span id="s-conn" class="conn-dot" title="Conexão em tempo real"></span>
+    <div class="spacer"></div>
+    <button class="btn btn-sm" id="btn-open-proj" type="button"></button>
+    <button class="btn btn-sm hidden" id="btn-open-tv" type="button"></button>
+    <button class="btn btn-sm" id="btn-open-panel" type="button"></button>
+  </header>
+
+  <main class="sala">
+    <!-- Coluna 1: o que a plateia vê e a programação -->
+    <section class="col">
+      <div class="card block">
+        <div class="block-head"><h2>Na tela da plateia</h2><span id="s-status" class="badge"></span></div>
+        <div class="mirror-box"><iframe id="mirror" title="Espelho da projeção" tabindex="-1"></iframe></div>
+        <p class="muted small" id="s-status-text"></p>
+      </div>
+
+      <div class="card block">
+        <div class="block-head">
+          <h2>Programação</h2>
+          <button class="btn btn-sm" id="btn-edit-moments" type="button"></button>
+        </div>
+        <div id="moment-now" class="moment-now"></div>
+        <div class="row-actions">
+          <button class="btn btn-primary" id="btn-next-moment" type="button"></button>
+          <button class="btn btn-ghost btn-sm" id="btn-prev-moment" type="button"></button>
+          <button class="btn btn-ghost btn-sm" id="btn-end-program" type="button"></button>
+        </div>
+        <ol id="moments" class="moments"></ol>
+      </div>
+    </section>
+
+    <!-- Coluna 2: controles -->
+    <section class="col">
+      <div class="card block">
+        <div class="block-head"><h2>Mensagem ao palestrante</h2><span id="a-state" class="badge"></span></div>
+        <p class="muted small" id="a-help">A mensagem aparece no painel do professor e, em destaque, na TV de retorno. Na TV, ela fica até você tirar.</p>
+        <div id="a-now" class="alert-now hidden"></div>
+        <div class="row-actions">
+          <button class="btn btn-sm btn-primary" id="btn-msg" type="button"></button>
+          <button class="btn btn-sm hidden" id="btn-clear-alert" type="button"></button>
+        </div>
+      </div>
+
+      <div class="card block">
+        <div class="block-head"><h2>Cronômetro da palestra</h2><span id="t-state" class="badge"></span></div>
+        <div class="big-time" id="t-value">0:00</div>
+        <p class="muted small" id="t-sub"></p>
+        <div class="row-actions">
+          <button class="btn btn-sm" id="t-toggle" type="button"></button>
+          <button class="btn btn-sm btn-ghost" id="t-reset" type="button"></button>
+        </div>
+      </div>
+
+      <div class="card block">
+        <div class="block-head"><h2>Pausa</h2><span id="b-state" class="badge"></span></div>
+        <p class="muted small">Coloca "Pausa" com contagem regressiva na tela, fora da programação. Avançar o momento ou o slide encerra.</p>
+        <div class="row-actions" id="b-actions"></div>
+      </div>
+
+      <div class="card block">
+        <div class="block-head"><h2>Música ambiente</h2><span id="m-state" class="badge"></span></div>
+        <p class="muted small">Toca sozinha nos momentos marcados com música (coffee break, pausas) e para enquanto um vídeo estiver passando.</p>
+        <div class="row-actions">
+          <button class="btn btn-sm" id="m-toggle" type="button"></button>
+          <select class="compact" id="m-style" aria-label="Estilo">
+            <option value="animada">Animada</option><option value="cafe">Café</option><option value="calma">Calma</option>
+          </select>
+          <button class="btn btn-sm btn-ghost" id="m-down" type="button" aria-label="Diminuir volume">−</button>
+          <span id="m-vol" class="vol">60%</span>
+          <button class="btn btn-sm btn-ghost" id="m-up" type="button" aria-label="Aumentar volume">+</button>
+        </div>
+      </div>
+
+      <div class="card block">
+        <div class="block-head"><h2>QR code na tela</h2><span id="q-state" class="badge"></span></div>
+        <div class="row-actions" id="q-actions"></div>
+      </div>
+
+      <div class="card block">
+        <div class="block-head">
+          <h2>Vídeos do repositório</h2>
+          <a class="btn btn-sm btn-ghost" href="gestor.html#biblioteca" target="_blank" rel="noopener" id="btn-repo"></a>
+        </div>
+        <div id="gv-now" class="gv-now hidden"></div>
+        <div id="gv-list" class="gv-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/sala.js"></script>
+</body>
+</html>

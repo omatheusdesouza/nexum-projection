@@ -1,0 +1,261 @@
+/* ============ Base ============ */
+:root {
+  --bg: #f3f4f7;
+  --surface: #ffffff;
+  --surface-2: #f5f6f9;
+  --surface-3: #eceef3;
+  --border: #dde0e7;
+  --border-strong: #c7ccd6;
+  --text: #191c22;
+  --muted: #5f6776;
+  --faint: #8a91a0;
+  --accent: #1463e6;
+  --accent-hover: #0d4fc2;
+  --accent-text: #ffffff;
+  --accent-soft: #e6f0ff;
+  --danger: #c8323c;
+  --danger-soft: #fcebec;
+  --ok: #1d8a4c;
+  --ok-soft: #e5f5ec;
+  --warn: #a86b00;
+  --warn-soft: #fdf3dc;
+  --live: #e5383b;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 2px 8px rgba(16, 24, 40, .06);
+  --shadow-lg: 0 12px 40px rgba(16, 24, 40, .18);
+  --font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+
+.theme-dark {
+  --bg: #0d0f13;
+  --surface: #16191f;
+  --surface-2: #1c2028;
+  --surface-3: #242934;
+  --border: #2a2f3a;
+  --border-strong: #3a4150;
+  --text: #e8ebf1;
+  --muted: #9aa2b1;
+  --faint: #6c7484;
+  --accent: #2f8dff;
+  --accent-hover: #5aa5ff;
+  --accent-soft: rgba(47, 141, 255, .15);
+  --danger: #ff5a64;
+  --danger-soft: rgba(255, 90, 100, .13);
+  --ok: #3ccf7f;
+  --ok-soft: rgba(60, 207, 127, .13);
+  --warn: #f2b33d;
+  --warn-soft: rgba(242, 179, 61, .13);
+  --shadow: none;
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { margin: 0; line-height: 1.2; font-weight: 650; }
+h1 { font-size: 22px; }
+h2 { font-size: 18px; }
+h3 { font-size: 15px; }
+p { margin: 0; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+svg.icon { width: 18px; height: 18px; flex: none; }
+
+/* ============ Botões ============ */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 38px; padding: 0 15px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text);
+  font: inherit; font-weight: 550; font-size: 14px;
+  cursor: pointer; white-space: nowrap; text-decoration: none;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.btn:hover { background: var(--surface-2); }
+.btn:focus-visible, .icon-btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn-danger { color: var(--danger); }
+.btn-danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+.btn-danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger-solid:hover { filter: brightness(1.08); background: var(--danger); }
+.btn-ghost { background: transparent; border-color: transparent; }
+.btn-ghost:hover { background: var(--surface-3); }
+.btn-sm { height: 32px; padding: 0 11px; font-size: 13px; }
+.btn-lg { height: 46px; padding: 0 22px; font-size: 16px; }
+.btn-block { width: 100%; }
+
+.icon-btn {
+  display: inline-grid; place-items: center;
+  width: 34px; height: 34px; padding: 0;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.icon-btn:hover { background: var(--surface-3); color: var(--text); }
+.icon-btn.danger:hover { background: var(--danger-soft); color: var(--danger); }
+
+/* ============ Formulários ============ */
+.field { display: grid; gap: 6px; margin-bottom: 14px; }
+.field > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.field .hint { font-size: 12.5px; color: var(--faint); }
+input[type=text], input[type=password], input[type=url], input[type=datetime-local], select, textarea {
+  width: 100%; height: 40px; padding: 0 12px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); font: inherit;
+}
+textarea { height: auto; min-height: 90px; padding: 10px 12px; resize: vertical; }
+/* Duração em horas e minutos */
+.dur-input { display: flex; align-items: center; gap: 6px; }
+.dur-input input {
+  width: 64px; height: 40px; padding: 0 8px; text-align: center;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); font: inherit;
+  appearance: textfield; -moz-appearance: textfield;
+}
+.dur-input input::-webkit-inner-spin-button, .dur-input input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.dur-input span { font-size: 13px; color: var(--muted); }
+select { padding-right: 30px; }
+select.compact { height: 32px; font-size: 13px; padding: 0 8px; width: auto; }
+.form-error {
+  margin-bottom: 14px; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--danger-soft); color: var(--danger); font-size: 14px;
+}
+
+/* ============ Etiquetas ============ */
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 9px; border-radius: 99px;
+  font-size: 12px; font-weight: 650; letter-spacing: .01em;
+  background: var(--surface-3); color: var(--muted);
+}
+.badge-ok { background: var(--ok-soft); color: var(--ok); }
+.badge-off { background: var(--danger-soft); color: var(--danger); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+.badge-live { background: var(--live); color: #fff; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+/* ============ Barra superior ============ */
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 14px;
+  height: 60px; padding: 0 22px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; min-width: 0; }
+.brand-mark {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  border-radius: 9px; background: linear-gradient(135deg, #1463e6 0%, #19b8f0 100%); color: #fff;
+}
+.brand-mark svg { width: 18px; height: 18px; }
+.brand small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+.topbar .spacer { flex: 1; }
+
+/* ============ Cartões ============ */
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+}
+
+/* ============ Diálogos ============ */
+dialog.modal {
+  width: min(460px, calc(100vw - 32px)); padding: 0;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg);
+}
+dialog.modal::backdrop { background: rgba(10, 14, 22, .45); }
+.modal-head { padding: 20px 22px 4px; }
+.modal-head p { margin-top: 6px; color: var(--muted); font-size: 14px; }
+.modal-body { padding: 16px 22px 4px; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 22px 20px; }
+dialog.modal-wide { width: min(860px, calc(100vw - 32px)); }
+.modal-scroll { max-height: min(62vh, 620px); overflow-y: auto; }
+
+/* ============ Avisos ============ */
+#toasts {
+  position: fixed; z-index: 100; left: 50%; bottom: 22px; transform: translateX(-50%);
+  display: grid; gap: 8px; justify-items: center; pointer-events: none;
+}
+.toast {
+  padding: 11px 16px; border-radius: 10px; max-width: min(520px, calc(100vw - 32px));
+  background: #1d2129; color: #fff; font-size: 14px; box-shadow: var(--shadow-lg);
+  animation: toast-in .18s ease-out;
+}
+.toast.error { background: var(--danger); }
+.toast.ok { background: #1d7a46; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* ============ Menu suspenso ============ */
+.menu {
+  position: absolute; z-index: 50; min-width: 220px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg);
+}
+.menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px;
+  border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: 14px;
+  text-align: left; cursor: pointer;
+}
+.menu button:hover { background: var(--surface-3); }
+.menu .menu-meta { margin-left: auto; color: var(--faint); font-size: 12px; }
+
+/* ============ Tela de entrada ============ */
+/* Fundo azul-noite com o facho de luz da marca NEXUM. */
+body.login-body {
+  background:
+    radial-gradient(ellipse 70% 50% at 50% 18%, rgba(25, 120, 255, .22), transparent 70%),
+    linear-gradient(160deg, #020814 0%, #04122b 55%, #020814 100%);
+  background-attachment: fixed;
+}
+.login-page { display: grid; place-items: center; align-content: center; gap: 4px; min-height: 100%; padding: 24px; }
+/* O logo tem bastante fundo em cima e embaixo: recorta para ficar só a marca e a frase. */
+.login-logo { width: min(560px, 100%); height: auto; aspect-ratio: 16 / 6.4; object-fit: cover; object-position: center 52%; border-radius: 16px; }
+.login-body .login-card { background: rgba(10, 20, 40, .82); border-color: rgba(80, 150, 255, .25); backdrop-filter: blur(8px); }
+.login-card { width: min(400px, 100%); padding: 32px 30px 26px; }
+.login-card .brand { margin-bottom: 26px; }
+.login-card h1 { margin-bottom: 6px; }
+.login-card .lead { color: var(--muted); margin-bottom: 22px; font-size: 14px; }
+.login-foot { margin-top: 18px; text-align: center; font-size: 12.5px; color: var(--faint); }
+
+/* ============ Celular ============ */
+/* Em telas pequenas, a barra de cima quebra em linhas em vez de empurrar a página para os lados. */
+/* "clip" (e não "hidden") para não atrapalhar a barra de cima que fica presa ao rolar. */
+html, body { overflow-x: clip; }
+.brand > span:not(.brand-mark) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu { max-width: calc(100vw - 16px); }
+.menu button span:not(.menu-meta) { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  body { font-size: 15px; }
+  .topbar { height: auto; min-height: 56px; flex-wrap: wrap; gap: 8px 10px; padding: 8px 12px; }
+  .brand { font-size: 15px; flex: 1 1 auto; }
+  .brand small { display: none; }
+  .btn { height: 40px; }
+  .btn-sm { height: 36px; }
+  .icon-btn { width: 40px; height: 40px; }
+  /* Janelas ocupam quase a tela toda e rolam por dentro. */
+  dialog.modal, dialog.modal-wide { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .modal-head { padding: 16px 16px 4px; }
+  .modal-body { padding: 12px 16px 4px; }
+  .modal-foot { padding: 8px 16px 16px; flex-wrap: wrap; }
+  .modal-scroll { max-height: calc(100dvh - 220px); }
+  /* Campos com 16px não fazem o celular dar zoom ao tocar. */
+  input[type=text], input[type=password], input[type=url], input[type=datetime-local], select, textarea, .dur-input input { font-size: 16px; }
+  select.compact { height: 38px; font-size: 15px; }
+  .menu button { padding: 12px 10px; font-size: 15px; }
+}

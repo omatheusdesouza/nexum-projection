@@ -1,0 +1,67 @@
+body.projection { background: #000; overflow: hidden; user-select: none; }
+body.projection.idle, body.projection.idle * { cursor: none !important; }
+#view { position: fixed; inset: 0; }
+
+.waiting {
+  position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; text-align: center;
+  color: #e8ebf1; background: radial-gradient(ellipse at center, #171b24 0%, #000 75%);
+}
+.waiting .w-title { font-size: clamp(22px, 3.4vw, 46px); font-weight: 650; padding: 0 5vw; }
+.waiting .w-logo { max-width: 38vw; max-height: 30vh; margin: 0 auto 2vh; object-fit: contain; }
+
+/* Tela preta e tela de espera (cobrem a janela inteira) */
+.mode-cover { position: fixed; inset: 0; z-index: 8; background: #000; }
+.mode-cover .waiting { position: absolute; inset: 0; }
+.mode-black { z-index: 12; }
+
+/* Intervalo */
+.waiting .w-break { font-size: clamp(16px, 1.8vw, 24px); color: #f2b33d; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.waiting .w-count { font-size: clamp(64px, 14vw, 220px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; }
+
+/* Vídeo da organização (por cima de tudo) */
+.gvideo { position: fixed; inset: 0; z-index: 13; background: #000; }
+.gvideo.hidden { display: none; }
+
+/* Espelho na página do gestor: sem avisos nem botões */
+body.mirror .fs-hint, body.mirror .sound-hint, body.mirror .conn { display: none !important; }
+
+/* QR code para a plateia */
+.qr-overlay { position: fixed; z-index: 9; pointer-events: none; }
+.qr-overlay img { display: block; background: #fff; border-radius: 1.2vh; }
+.qr-overlay .qr-label { margin-top: 1vh; text-align: center; color: #fff; font-weight: 700; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+.qr-overlay.normal { right: 2.5vw; bottom: 3vh; padding: 1.2vh; border-radius: 1.6vh; background: rgba(0, 0, 0, .55); }
+.qr-overlay.normal img { width: 22vh; height: 22vh; padding: .8vh; }
+.qr-overlay.normal .qr-label { font-size: 2.1vh; max-width: 22vh; }
+.qr-overlay.big { inset: 0; display: grid; place-content: center; justify-items: center; background: rgba(0, 0, 0, .78); }
+.qr-overlay.big img { width: min(70vh, 80vw); height: min(70vh, 80vw); padding: 2vh; }
+.qr-overlay.big .qr-label { font-size: 4.5vh; margin-top: 2.5vh; }
+.waiting .w-sub { font-size: clamp(14px, 1.5vw, 20px); color: #8c95a6; }
+
+.proj-message {
+  position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; gap: 12px;
+  padding: 6vw; text-align: center; background: #000; color: #e8ebf1;
+}
+.proj-message h1 { font-size: clamp(20px, 2.6vw, 34px); }
+.proj-message p { color: #8c95a6; font-size: clamp(14px, 1.4vw, 18px); max-width: 640px; margin: 0 auto; }
+
+.fs-hint {
+  position: fixed; z-index: 20; left: 50%; bottom: 28px; transform: translateX(-50%);
+  padding: 12px 20px; border: 1px solid rgba(255,255,255,.18); border-radius: 99px;
+  background: rgba(20, 23, 30, .88); color: #fff; font: inherit; font-size: 15px; cursor: pointer;
+  backdrop-filter: blur(6px); transition: opacity .3s;
+}
+.fs-hint.faded { opacity: 0; pointer-events: none; }
+
+.conn {
+  position: fixed; z-index: 20; right: 14px; bottom: 12px;
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 11px; border-radius: 99px; background: rgba(20, 23, 30, .8);
+  color: #c9ced8; font-size: 12px;
+}
+.sound-hint {
+  position: fixed; z-index: 21; left: 50%; top: 24px; transform: translateX(-50%);
+  padding: 12px 20px; border: 0; border-radius: 99px; background: #f2b33d; color: #1b1400;
+  font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; box-shadow: 0 8px 30px rgba(0,0,0,.5);
+}
+body.projection.idle .sound-hint { cursor: pointer !important; }
+.conn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #f2b33d; }
