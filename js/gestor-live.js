@@ -86,6 +86,7 @@ export function createLiveView(grid, { socket, onMessage, onOpenPanel }) {
       refs.badge.textContent = `Intervalo · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
     }
     else if (p.live && p.live.gvideo) { refs.badge.className = 'badge badge-live'; refs.badge.replaceChildren(h('span', { class: 'dot' }), 'Vídeo da organização'); }
+    else if (p.live && p.live.pres && p.live.pres.where !== 'standby') { refs.badge.className = 'badge badge-live'; refs.badge.replaceChildren(h('span', { class: 'dot' }), 'Apresentação'); }
     else if (p.live && p.live.moment && p.live.moment.kind !== 'palestra') { refs.badge.className = 'badge badge-warn'; refs.badge.textContent = p.live.moment.title; }
     else if (p.live && p.live.mode === 'share') { refs.badge.className = 'badge badge-live'; refs.badge.replaceChildren(h('span', { class: 'dot' }), 'Mostrando a tela'); }
     else if (liveSlide) { refs.badge.className = 'badge badge-live'; refs.badge.replaceChildren(h('span', { class: 'dot' }), 'No ar'); }

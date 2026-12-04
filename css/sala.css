@@ -84,3 +84,11 @@ dialog.modal-moments { width: min(1020px, calc(100vw - 32px)); }
   .mo-row > :nth-child(4) { order: 4; flex: 1 1 120px; width: auto; }
   .mo-row > .mo-btns { order: 5; flex: none; }
 }
+
+/* Apresentação na tela */
+.pr-opts { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin: 8px 0 12px; }
+.pr-opts label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.pr-opts select, .pr-opts input[type=number] { min-width: 0; }
+.pr-opts input[type=number] { width: 90px; height: 32px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.pr-opts .pr-check { display: flex; align-items: center; gap: 6px; color: var(--text); padding-bottom: 8px; }
+#pr-now .small { display: inline; }

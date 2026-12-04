@@ -1,6 +1,6 @@
 // Tela de projeção (o que a plateia vê). Aberta por um link gerado pelo gestor, sem senha.
 import { io } from './socket.js';
-import { SlideView, preload, syncPlayer, noteServerTime, serverNow } from './slides.js';
+import { SlideView, preload, syncPlayer, noteServerTime, serverNow, presPage, isVideo } from './slides.js';
 import { InkLayer } from './ink.js';
 import { ShareViewer } from './share.js';
 import { AmbientMusic } from './music.js';
@@ -22,6 +22,7 @@ const els = {
   standby: document.getElementById('standby'),
   qr: document.getElementById('qr'),
   gvideo: document.getElementById('gvideo'),
+  pres: document.getElementById('pres'),
 };
 
 let state = null;
@@ -199,6 +200,68 @@ function applyGvideo(gv) {
   syncGvideo();
 }
 
+// ---------- Apresentação da organização (PDF, imagem ou vídeo do repositório) ----------
+
+let pplayer = null;
+const pview = new SlideView(els.pres, {
+  srcFor: gvSrc,
+  onPlayer: (p, slide) => {
+    pplayer = p;
+    if (!p) return;
+    if (!soundOn()) p.setMuted(true);
+    p.on('ended', () => {
+      const pr = state && state.live && state.live.pres;
+      if (!mirror && soundOn() && pr && slide && pr.item.id === slide.itemId && !pr.loop) socket.emit('pres:ended', { itemId: slide.itemId });
+    });
+    syncPres();
+  },
+});
+
+/** A apresentação está aparecendo agora? ("tela de espera" = só quando a plateia veria a espera). */
+function presVisible() {
+  const pr = state && state.live && state.live.pres;
+  if (!pr) return false;
+  if (pr.where !== 'standby') return true;
+  const mode = state.live.mode;
+  if (mode === 'break' || mode === 'black' || mode === 'share' || momentCovers()) return false;
+  return mode === 'logo' || !liveSlide();
+}
+
+function syncPres() {
+  const pr = state && state.live && state.live.pres;
+  if (!pplayer || !pr) return;
+  const vs = { ...pr, playing: pr.playing && presVisible() };
+  if (!soundOn()) pplayer.setMuted(true);
+  syncPlayer(pplayer, vs).catch(() => {
+    pplayer.setMuted(true);
+    if (soundOn()) els.sound.classList.remove('hidden');
+    syncPlayer(pplayer, vs).catch(() => {});
+  });
+}
+
+function applyPres() {
+  const pr = state && state.live && state.live.pres;
+  const visible = presVisible();
+  const wasHidden = els.pres.classList.contains('hidden');
+  els.pres.classList.toggle('hidden', !visible);
+  els.pres.classList.toggle('standby', !!pr && pr.where === 'standby');
+  if (!pr) { if (pview.slide) pview.show(null); pplayer = null; return; }
+  if (!visible) { if (pplayer && !pplayer.paused) pplayer.pause(); return; }
+  const it = pr.item;
+  const page = it.type === 'pdf' ? presPage(pr) : 0;
+  pview.setFormat(state.screen.aspect, 'contain');
+  // Uma tela escondida não tem tamanho: ao aparecer, desenha de novo.
+  pview.show({ id: `p${it.id}-${page}`, itemId: it.id, type: it.type, url: it.url, fileKey: it.fileKey, label: it.label, page: page + 1 }, wasHidden);
+  if (isVideo({ type: it.type })) syncPres();
+}
+// O PDF no automático vira a página sozinho; o vídeo confere a posição de tempos em tempos.
+setInterval(() => {
+  const pr = state && state.live && state.live.pres;
+  if (!pr) return;
+  if (pr.item.type === 'pdf') applyPres();
+}, 500);
+setInterval(() => { const pr = state && state.live && state.live.pres; if (pr && pr.playing && isVideo({ type: pr.item.type })) syncPres(); }, 3000);
+
 function applyQR() {
   const qr = state && state.live && state.live.qr;
   const mode = state && state.live ? state.live.mode : 'slide';
@@ -222,6 +285,7 @@ function videoPlayingNow() {
   const live = state && state.live;
   if (!live) return false;
   if (live.gvideo && live.gvideo.playing) return true;
+  if (live.pres && live.pres.playing && isVideo({ type: live.pres.item.type }) && presVisible()) return true;
   return !!(player && live.video && live.video.playing && live.mode === 'slide' && !momentCovers());
 }
 
@@ -277,6 +341,7 @@ function applyMode() {
     els.standby.dataset.key = '';
   }
   applyGvideo(gv);
+  applyPres();
   applyQR();
   applyMusic();
   shareVideo.classList.toggle('hidden', mode !== 'share');
@@ -284,7 +349,8 @@ function applyMode() {
   ink.setVisible(mode === 'slide');
   // Pausa o vídeo do slide enquanto a plateia não está vendo o slide.
   // Pausa o vídeo do slide enquanto a plateia vê outra coisa (momento, pausa, vídeo da organização...).
-  if ((mode !== 'slide' || momentCovers() || gv) && player && !player.paused) player.pause();
+  const presCover = state && state.live && state.live.pres && state.live.pres.where !== 'standby';
+  if ((mode !== 'slide' || momentCovers() || gv || presCover) && player && !player.paused) player.pause();
 }
 
 function render() {

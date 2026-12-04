@@ -92,6 +92,34 @@
 
       <div class="card block">
         <div class="block-head">
+          <h2>Apresentação na tela</h2>
+          <a class="btn btn-sm btn-ghost" href="gestor.html#biblioteca" target="_blank" rel="noopener" id="btn-repo-pres"></a>
+        </div>
+        <p class="small muted">Um PDF (agenda, programação...), imagem ou vídeo do repositório rodando na projeção.</p>
+        <div class="pr-opts">
+          <label>Onde aparece
+            <select class="compact" id="pr-where">
+              <option value="cover">Por cima de tudo</option>
+              <option value="standby">Só no lugar da tela de espera</option>
+            </select>
+          </label>
+          <label>Troca de página
+            <select class="compact" id="pr-auto">
+              <option value="1">Automática</option>
+              <option value="0">Manual (eu passo)</option>
+            </select>
+          </label>
+          <label id="pr-interval-wrap">Segundos por página
+            <input id="pr-interval" type="number" min="2" max="3600" step="1" value="10">
+          </label>
+          <label class="pr-check"><input id="pr-loop" type="checkbox" checked> Repetir (loop)</label>
+        </div>
+        <div id="pr-now" class="gv-now hidden"></div>
+        <div id="pr-list" class="gv-list"></div>
+      </div>
+
+      <div class="card block">
+        <div class="block-head">
           <h2>Vídeos do repositório</h2>
           <a class="btn btn-sm btn-ghost" href="gestor.html#biblioteca" target="_blank" rel="noopener" id="btn-repo"></a>
         </div>

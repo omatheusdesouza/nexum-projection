@@ -552,3 +552,14 @@ export function renderThumb(box, slide, url) {
     box.replaceChildren(el('span', 'thumb-error', 'Erro ao carregar'));
   });
 }
+
+// ---------- Apresentação da organização ----------
+
+/** Página (0, 1, 2...) da apresentação agora. No automático ela anda sozinha com o relógio do servidor. */
+export function presPage(pr) {
+  if (!pr) return 0;
+  const n = Math.max(1, pr.item.pages || 1);
+  let k = pr.page || 0;
+  if (pr.auto && pr.playing && pr.startedAt) k += Math.floor((serverNow() - pr.startedAt) / (Math.max(pr.interval || 10, 2) * 1000));
+  return pr.loop ? ((k % n) + n) % n : Math.min(Math.max(k, 0), n - 1);
+}

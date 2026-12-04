@@ -186,6 +186,10 @@ class Socket {
       rpc('nx_screen_gvideo_ended', { p_screen_token: this.auth.token || '', p_item: Number(msg.itemId) }).catch(() => {});
       return this;
     }
+    if (ev === 'pres:ended') {
+      rpc('nx_screen_pres_ended', { p_screen_token: this.auth.token || '', p_item: Number(msg.itemId) }).catch(() => {});
+      return this;
+    }
     rpc('nx_panel_cmd', { p_token: session.get() || '', p_panel: this.auth.panelId ?? null, p_event: ev, p_msg: msg })
       .then(() => { reply({ ok: true }); this.schedule(30); })
       .catch((err) => {

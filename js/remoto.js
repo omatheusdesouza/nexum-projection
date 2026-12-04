@@ -62,6 +62,7 @@ function renderModeText() {
   const mode = live.mode || 'slide';
   let text = { black: 'A plateia está vendo a TELA PRETA', logo: 'A plateia está vendo a TELA DE ESPERA', share: 'A plateia está vendo a tela do computador' }[mode];
   if (live.gvideo) text = `Vídeo da organização na tela: ${live.gvideo.item.label}`;
+  else if (live.pres && live.pres.where !== 'standby') text = `Apresentação da organização na tela: ${live.pres.item.label}`;
   else if (mode === 'break' && live.breakUntil) text = `PAUSA da organização · volta em ${clock(live.breakUntil - serverNow())}`;
   else if (live.moment && live.moment.kind !== 'palestra' && live.moment.startedAt) {
     text = `${live.moment.title} · ${clock(live.moment.startedAt + live.moment.durationMin * 60e3 - serverNow())} · aguardando a organização`;

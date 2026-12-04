@@ -158,6 +158,18 @@ create table if not exists nx_pair_codes (code_hash text primary key, account_id
 create table if not exists nx_upload_tickets (path text primary key, expires bigint not null);
 create table if not exists nx_delete_tickets (path text primary key, expires bigint not null);
 
+-- Apresentação da organização (PDF, imagem ou vídeo do repositório na tela). Colunas novas: ok rodar de novo.
+alter table nx_panels add column if not exists pres_id bigint;
+alter table nx_panels add column if not exists pres_where text not null default 'cover';
+alter table nx_panels add column if not exists pres_auto int not null default 1;
+alter table nx_panels add column if not exists pres_interval int not null default 10;
+alter table nx_panels add column if not exists pres_loop int not null default 1;
+alter table nx_panels add column if not exists pres_page int not null default 0;
+alter table nx_panels add column if not exists pres_started_at bigint;
+alter table nx_panels add column if not exists pres_playing int not null default 1;
+alter table nx_panels add column if not exists pres_position double precision not null default 0;
+alter table nx_panels add column if not exists pres_updated_at bigint not null default 0;
+
 -- Ninguém lê nem grava as tabelas diretamente: tudo passa pelas funções abaixo, que conferem o acesso.
 do $$
 declare t text;
@@ -359,6 +371,39 @@ begin
     'playing', p.gvideo_playing = 1, 'position', p.gvideo_position, 'updatedAt', p.gvideo_updated_at, 'loop', p.gvideo_loop = 1);
 end $$;
 
+-- Página atual da apresentação (no automático ela anda sozinha com o relógio).
+create or replace function nx__pres_page(p nx_panels, p_pages int, p_now bigint) returns int
+language plpgsql stable as $$
+declare n int; k bigint;
+begin
+  n := greatest(coalesce(p_pages, 1), 1);
+  k := p.pres_page;
+  if p.pres_auto = 1 and p.pres_playing = 1 and p.pres_started_at is not null then
+    k := k + floor((p_now - p.pres_started_at) / (greatest(p.pres_interval, 2) * 1000.0));
+  end if;
+  if p.pres_loop = 1 then return (k % n)::int; end if;
+  return least(greatest(k, 0), n - 1)::int;
+end $$;
+
+create or replace function nx__pres_state(p nx_panels) returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+declare it nx_library; typ text;
+begin
+  if p.pres_id is null then return null; end if;
+  select * into it from nx_library where id = p.pres_id;
+  if not found then return null; end if;
+  typ := case when it.kind = 'link' then it.link_type else it.kind end;
+  return jsonb_build_object(
+    'item', jsonb_build_object('id', it.id, 'kind', it.kind, 'type', typ,
+      'url', case when it.kind = 'link' then it.url end, 'fileKey', it.stored_name, 'label', it.label,
+      'pages', case when it.kind = 'pdf' then greatest(coalesce(it.pages, 1), 1) else 1 end),
+    'where', case when p.pres_where = 'standby' then 'standby' else 'cover' end,
+    'auto', p.pres_auto = 1, 'interval', greatest(p.pres_interval, 2), 'loop', p.pres_loop = 1,
+    'page', p.pres_page, 'startedAt', p.pres_started_at,
+    'playing', p.pres_playing = 1, 'position', p.pres_position, 'updatedAt', p.pres_updated_at);
+end $$;
+
 create or replace function nx__live(p_panel bigint, p_notes boolean) returns jsonb
 language plpgsql stable security definer set search_path = public
 as $$
@@ -379,6 +424,7 @@ begin
       'style', case when p.music_style in ('animada', 'cafe', 'calma') then p.music_style else 'calma' end, 'volume', p.music_volume),
     'moment', nx__moment_state(p),
     'gvideo', nx__gvideo_state(p),
+    'pres', nx__pres_state(p),
     'palestraAllowed', nx__palestra_allowed(p),
     'serverNow', nx__now());
 end $$;
@@ -605,11 +651,11 @@ as $$
 declare
   p nx_panels; s nx_slides; m nx_moments; it nx_library; target nx_moments;
   t bigint := nx__now(); cur double precision; playing boolean; pos double precision; tm double precision;
-  n numeric; v text; url text; dir int; idx int;
+  n numeric; v text; url text; dir int; idx int; pages int;
 begin
   select * into p from nx_panels where id = p_panel;
 
-  if ev in ('timer', 'break', 'qr', 'music', 'moment', 'gvideo', 'tvalert:clear') and not p_gestor then
+  if ev in ('timer', 'break', 'qr', 'music', 'moment', 'gvideo', 'pres', 'tvalert:clear') and not p_gestor then
     perform nx__err('Esta opção é controlada pela organização (gestor).', 'NX403');
   end if;
 
@@ -758,6 +804,46 @@ begin
       elsif v = 'loop' then update nx_panels set gvideo_loop = case when coalesce((msg ->> 'loop')::boolean, false) then 1 else 0 end,
         gvideo_position = cur, gvideo_updated_at = t where id = p_panel;
       else perform nx__err('Comando de vídeo desconhecido.'); end if;
+    end if;
+    perform nx__notify(p_panel, 'live');
+
+  elsif ev = 'pres' then
+    v := msg ->> 'action';
+    if v = 'show' then
+      select * into it from nx_library where id = (msg ->> 'itemId')::bigint;
+      if it.id is null then perform nx__err('Escolha um conteúdo do repositório.'); end if;
+      update nx_panels set pres_id = it.id, pres_page = 0, pres_started_at = t, pres_playing = 1, pres_position = 0, pres_updated_at = t,
+        pres_where = case when msg ->> 'where' = 'standby' then 'standby' else 'cover' end,
+        pres_auto = case when coalesce((msg ->> 'auto')::boolean, true) then 1 else 0 end,
+        pres_interval = least(greatest(coalesce((msg ->> 'interval')::int, 10), 2), 3600),
+        pres_loop = case when coalesce((msg ->> 'loop')::boolean, true) then 1 else 0 end
+      where id = p_panel;
+      perform nx__log(p_panel, 'Gestor', 'Apresentação colocada na tela', it.label);
+    else
+      if p.pres_id is null then perform nx__err('Nenhuma apresentação está na tela.'); end if;
+      select * into it from nx_library where id = p.pres_id;
+      pages := case when it.kind = 'pdf' then greatest(coalesce(it.pages, 1), 1) else 1 end;
+      idx := nx__pres_page(p, pages, t);
+      cur := case when p.pres_playing = 1 then p.pres_position + (t - coalesce(p.pres_updated_at, t)) / 1000.0 else p.pres_position end;
+      if v = 'stop' then
+        update nx_panels set pres_id = null, pres_playing = 0, pres_position = 0 where id = p_panel;
+        perform nx__log(p_panel, 'Gestor', 'Apresentação tirada da tela', it.label);
+      elsif v = 'page' then
+        if msg ? 'page' then idx := (msg ->> 'page')::int; else idx := idx + coalesce((msg ->> 'dir')::int, 1); end if;
+        if p.pres_loop = 1 then idx := ((idx % pages) + pages) % pages; else idx := least(greatest(idx, 0), pages - 1); end if;
+        update nx_panels set pres_page = idx, pres_started_at = t where id = p_panel;
+      elsif v = 'settings' then
+        update nx_panels set pres_page = idx, pres_started_at = t, pres_playing = case when it.kind in ('pdf', 'image') then 1 else pres_playing end,
+          pres_position = cur, pres_updated_at = t,
+          pres_where = case when msg ? 'where' then case when msg ->> 'where' = 'standby' then 'standby' else 'cover' end else pres_where end,
+          pres_auto = case when msg ? 'auto' then case when (msg ->> 'auto')::boolean then 1 else 0 end else pres_auto end,
+          pres_interval = case when msg ? 'interval' then least(greatest((msg ->> 'interval')::int, 2), 3600) else pres_interval end,
+          pres_loop = case when msg ? 'loop' then case when (msg ->> 'loop')::boolean then 1 else 0 end else pres_loop end
+        where id = p_panel;
+      elsif v = 'pause' then update nx_panels set pres_page = idx, pres_started_at = t, pres_playing = 0, pres_position = cur, pres_updated_at = t where id = p_panel;
+      elsif v = 'resume' then update nx_panels set pres_page = idx, pres_started_at = t, pres_playing = 1, pres_position = cur, pres_updated_at = t where id = p_panel;
+      elsif v = 'restart' then update nx_panels set pres_page = 0, pres_started_at = t, pres_playing = 1, pres_position = 0, pres_updated_at = t where id = p_panel;
+      else perform nx__err('Comando de apresentação desconhecido.'); end if;
     end if;
     perform nx__notify(p_panel, 'live');
 
@@ -998,6 +1084,20 @@ begin
   return '{"ok": true}'::jsonb;
 end $$;
 
+create or replace function nx_screen_pres_ended(p_screen_token text, p_item bigint) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare s nx_screens; p nx_panels;
+begin
+  select * into s from nx_screens where token = p_screen_token;
+  if s.id is null or s.kind = 'retorno' or s.sound = 0 then return '{"ok": false}'::jsonb; end if;
+  select * into p from nx_panels where id = s.panel_id;
+  if p.pres_id is null or p.pres_id <> p_item or p.pres_loop = 1 or p.pres_playing = 0 then return '{"ok": false}'::jsonb; end if;
+  update nx_panels set pres_id = null, pres_playing = 0, pres_position = 0 where id = p.id;
+  perform nx__notify(p.id, 'live');
+  return '{"ok": true}'::jsonb;
+end $$;
+
 -- ---------- Slides (painel) ----------
 
 -- Pede autorização para enviar arquivos ao Storage. p_panel nulo = repositório (só gestor). p_logo = logo.
@@ -1213,6 +1313,7 @@ begin
   delete from nx_library where id = p_id returning * into l;
   if l.id is null then perform nx__err('Esse conteúdo não está mais na biblioteca.', 'NX404'); end if;
   update nx_panels set gvideo_id = null, gvideo_playing = 0 where gvideo_id = l.id;
+  update nx_panels set pres_id = null, pres_playing = 0 where pres_id = l.id;
   path := nx__release(l.stored_name);
   perform nx__log(null, 'Gestor', 'Conteúdo removido da biblioteca', l.label);
   return jsonb_build_object('ok', true, 'paths', case when path is null then '[]'::jsonb else jsonb_build_array(path) end);

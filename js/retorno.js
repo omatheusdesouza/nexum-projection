@@ -79,11 +79,12 @@ function audienceNotice() {
   const l = state && state.live;
   if (!l) return '';
   if (l.gvideo) return `A plateia está vendo um vídeo da organização: "${l.gvideo.item.label}"`;
+  if (l.pres && l.pres.where !== 'standby') return `A plateia está vendo a apresentação da organização: "${l.pres.item.label}"`;
   if (l.mode === 'black') return 'Tela preta na projeção';
   if (l.mode === 'break') return `PAUSA · volta às ${hhmm(l.breakUntil)}`;
   if (l.moment && l.moment.kind !== 'palestra') return `${l.moment.title} · a plateia vê a contagem deste momento`;
   if (l.mode === 'share') return 'A plateia está vendo a tela do computador';
-  if (l.mode === 'logo') return 'Tela de espera na projeção';
+  if (l.mode === 'logo') return l.pres ? `Tela de espera com a apresentação "${l.pres.item.label}"` : 'Tela de espera na projeção';
   return '';
 }
 
@@ -94,7 +95,7 @@ function renderStatus() {
   el.classList.toggle('hidden', !text);
   el.parentElement.classList.toggle('covered', !!text);
   const l = state && state.live;
-  ink.setVisible(!!l && l.mode === 'slide' && !l.gvideo && !(l.moment && l.moment.kind !== 'palestra'));
+  ink.setVisible(!!l && l.mode === 'slide' && !l.gvideo && !(l.pres && l.pres.where !== 'standby') && !(l.moment && l.moment.kind !== 'palestra'));
 }
 
 // ---------- Timer ----------

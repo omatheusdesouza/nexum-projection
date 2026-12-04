@@ -1,7 +1,7 @@
 // Controle da sala (gestor): programação, pausa, cronômetro, música, QR code e vídeos do repositório.
 import { io } from './socket.js';
 import { api, h, icon, toast, formDialog, confirmDialog, openModal, fmtDuration, durationInput } from './ui.js';
-import { noteServerTime, serverNow } from './slides.js';
+import { noteServerTime, serverNow, presPage } from './slides.js';
 import { messageDialog } from './gestor-tools.js';
 
 const panelId = Number(new URLSearchParams(location.search).get('id'));
@@ -76,20 +76,23 @@ function audienceSees() {
   const l = state.live;
   if (!l) return ['', ''];
   if (l.gvideo) return ['Vídeo da organização', `Passando "${l.gvideo.item.label}"${l.gvideo.playing ? '' : ' (pausado)'}.`];
+  const pr = l.pres;
+  const presText = pr ? `Apresentação "${pr.item.label}"${pr.item.type === 'pdf' ? ` (página ${presPage(pr) + 1} de ${pr.item.pages})` : ''}.` : '';
+  if (pr && pr.where !== 'standby') return ['Apresentação', presText];
   if (l.mode === 'black') return ['Tela preta', 'O professor apagou a tela.'];
   if (l.mode === 'break') return ['Pausa', `Contagem da pausa até ${hhmm(l.breakUntil)}.`];
   if (l.moment && l.moment.kind !== 'palestra') return [l.moment.title, 'Contagem do momento da programação.'];
   if (l.mode === 'share') return ['Tela do professor', 'O professor está mostrando a tela do computador.'];
-  if (l.mode === 'logo') return ['Tela de espera', 'O professor pôs a tela de espera.'];
-  if (l.slide) return ['Palestra', 'Slides do professor.'];
-  return ['Tela de espera', 'Nenhum slide projetado ainda.'];
+  if (l.mode === 'logo') return pr ? ['Apresentação', `${presText} No lugar da tela de espera.`] : ['Tela de espera', 'O professor pôs a tela de espera.'];
+  if (l.slide) return ['Palestra', `Slides do professor.${pr ? ` A apresentação "${pr.item.label}" volta quando a tela de espera aparecer.` : ''}`];
+  return pr ? ['Apresentação', `${presText} No lugar da tela de espera.`] : ['Tela de espera', 'Nenhum slide projetado ainda.'];
 }
 
 function renderStatus() {
   const [title, text] = audienceSees();
   const b = $('s-status');
   b.textContent = title;
-  b.className = `badge ${state.live && state.live.gvideo ? 'badge-live' : state.live && state.live.slide && title === 'Palestra' ? 'badge-ok' : 'badge-warn'}`;
+  b.className = `badge ${state.live && (state.live.gvideo || title === 'Apresentação') ? 'badge-live' : state.live && state.live.slide && title === 'Palestra' ? 'badge-ok' : 'badge-warn'}`;
   const extra = [];
   if (state.live && state.live.qr) extra.push(`QR "${state.live.qr.label || state.live.qr.url}" na tela`);
   if (state.live && state.live.music && state.live.music.on) extra.push(`música ${MUSIC[state.live.music.style]} ligada`);
@@ -303,7 +306,9 @@ $('m-down').addEventListener('click', () => send('music', { volume: Math.max(0.0
 function renderMusic() {
   const m = state.live && state.live.music;
   if (!m) return;
-  const suppressed = m.on && (state.live.gvideo && state.live.gvideo.playing);
+  const pr = state.live.pres;
+  const suppressed = m.on && ((state.live.gvideo && state.live.gvideo.playing)
+    || (pr && pr.playing && ['video', 'youtube', 'vimeo', 'videourl'].includes(pr.item.type) && audienceSees()[0] === 'Apresentação'));
   $('m-state').textContent = m.on ? (suppressed ? 'Aguardando o vídeo terminar' : 'Tocando') : 'Desligada';
   $('m-state').className = `badge ${m.on ? 'badge-ok' : ''}`;
   $('m-toggle').replaceChildren(icon(m.on ? 'pause' : 'play'), m.on ? 'Desligar' : 'Ligar música');
@@ -371,9 +376,10 @@ $('btn-repo').append(icon('upload'), 'Enviar vídeos');
 
 async function loadLibrary() {
   try {
-    state.library = (await api('/api/gestor/library')).filter((i) => i.kind === 'video' || i.kind === 'link');
+    state.library = await api('/api/gestor/library');
   } catch (err) { toast(err.message, 'error'); }
   renderVideos(true);
+  renderPres(true);
 }
 
 function renderVideos(force) {
@@ -398,11 +404,12 @@ function renderVideos(force) {
   if (!gv) now.dataset.key = '';
   if (!force) return;
   const list = $('gv-list');
-  if (!state.library.length) {
+  const videos = state.library.filter((i) => i.kind === 'video' || i.kind === 'link');
+  if (!videos.length) {
     list.replaceChildren(h('p', { class: 'muted small', text: 'Nenhum vídeo no repositório ainda. Envie pela aba "Repositório" da área do gestor.' }));
     return;
   }
-  list.replaceChildren(...state.library.map((it) => {
+  list.replaceChildren(...videos.map((it) => {
     const playBtn = h('button', { class: 'btn btn-sm btn-primary', type: 'button' }, icon('play'), 'Tocar agora');
     playBtn.addEventListener('click', () => send('gvideo', { action: 'play', itemId: it.id, loop: false }));
     const loopBtn = h('button', { class: 'btn btn-sm btn-ghost', type: 'button', title: 'Tocar em repetição' }, icon('refresh'));
@@ -410,6 +417,99 @@ function renderVideos(force) {
     return h('div', { class: 'gv-item' }, icon('video'),
       h('div', {}, h('strong', { text: it.label, title: it.label }), h('span', { text: it.kind === 'link' ? it.linkName : 'Arquivo de vídeo' })),
       playBtn, loopBtn);
+  }));
+}
+
+// ---------- Apresentação na tela (PDF, imagem ou vídeo, automática ou manual) ----------
+
+$('btn-repo-pres').append(icon('upload'), 'Enviar PDF ou vídeo');
+const PR_VIDEO = new Set(['video', 'youtube', 'vimeo', 'videourl']);
+const KIND_NAME = { pdf: 'PDF', image: 'Imagem', video: 'Arquivo de vídeo' };
+
+function presOptions() {
+  return {
+    where: $('pr-where').value,
+    auto: $('pr-auto').value === '1',
+    interval: Math.min(3600, Math.max(2, Math.round(Number($('pr-interval').value) || 10))),
+    loop: $('pr-loop').checked,
+  };
+}
+
+// Mudou uma opção com algo na tela: vale na hora.
+for (const id of ['pr-where', 'pr-auto', 'pr-interval', 'pr-loop']) {
+  $(id).addEventListener('change', () => {
+    $('pr-interval-wrap').classList.toggle('hidden', $('pr-auto').value !== '1');
+    if (state.live && state.live.pres) send('pres', { action: 'settings', ...presOptions() });
+  });
+}
+
+function presPageText(pr) {
+  if (pr.item.type !== 'pdf') return '';
+  return `Página ${presPage(pr) + 1} de ${pr.item.pages}`;
+}
+
+function renderPres(force) {
+  const pr = state.live && state.live.pres;
+  const now = $('pr-now');
+  now.classList.toggle('hidden', !pr);
+  if (pr) {
+    // As opções mostram o que está valendo (menos o campo que você está editando).
+    if (document.activeElement !== $('pr-where')) $('pr-where').value = pr.where;
+    if (document.activeElement !== $('pr-auto')) $('pr-auto').value = pr.auto ? '1' : '0';
+    if (document.activeElement !== $('pr-interval')) $('pr-interval').value = pr.interval;
+    $('pr-loop').checked = pr.loop;
+  }
+  $('pr-interval-wrap').classList.toggle('hidden', $('pr-auto').value !== '1');
+  const key = pr ? JSON.stringify([pr.item.id, pr.where, pr.auto, pr.interval, pr.loop, pr.playing]) : '';
+  if (pr && (force || now.dataset.key !== key)) {
+    now.dataset.key = key;
+    const it = pr.item;
+    const isVid = PR_VIDEO.has(it.type);
+    const btns = [];
+    if (it.type === 'pdf') {
+      const prev = h('button', { class: 'btn btn-sm', type: 'button', title: 'Página anterior' }, icon('prev'), 'Voltar');
+      prev.addEventListener('click', () => send('pres', { action: 'page', dir: -1 }));
+      const next = h('button', { class: 'btn btn-sm', type: 'button', title: 'Próxima página' }, 'Avançar', icon('next'));
+      next.addEventListener('click', () => send('pres', { action: 'page', dir: 1 }));
+      btns.push(prev, next);
+    }
+    if (isVid || (it.type === 'pdf' && pr.auto)) {
+      const play = h('button', { class: 'btn btn-sm', type: 'button' }, icon(pr.playing ? 'pause' : 'play'), pr.playing ? 'Pausar' : 'Continuar');
+      play.addEventListener('click', () => send('pres', { action: pr.playing ? 'pause' : 'resume' }));
+      btns.push(play);
+    }
+    if (isVid || it.type === 'pdf') {
+      const restart = h('button', { class: 'btn btn-sm', type: 'button' }, icon('restart'), 'Do início');
+      restart.addEventListener('click', () => send('pres', { action: 'restart' }));
+      btns.push(restart);
+    }
+    const stop = h('button', { class: 'btn btn-sm', type: 'button' }, icon('close'), 'Tirar da tela');
+    stop.addEventListener('click', () => send('pres', { action: 'stop' }));
+    btns.push(stop);
+    let how;
+    if (isVid) how = pr.loop ? 'Vídeo em repetição até você tirar.' : 'Vídeo: sai da tela sozinho quando terminar.';
+    else if (it.type === 'pdf') how = pr.auto ? (pr.playing ? `Troca a cada ${pr.interval} s${pr.loop ? ', em loop' : ' e para na última página'}.` : 'Troca automática pausada.') : 'Você passa as páginas.';
+    else how = 'Imagem parada até você tirar.';
+    const where = pr.where === 'standby' ? 'Aparece só no lugar da tela de espera.' : 'Aparece por cima de tudo.';
+    now.replaceChildren(h('strong', { text: `Na tela: ${it.label}` }),
+      h('span', { class: 'small', id: 'pr-page', text: presPageText(pr) }),
+      h('span', { class: 'small', text: `${it.type === 'pdf' ? ' · ' : ''}${how} ${where}` }),
+      h('div', { class: 'row-actions' }, ...btns));
+  }
+  if (!pr) now.dataset.key = '';
+  if (!force) return;
+  const list = $('pr-list');
+  if (!state.library.length) {
+    list.replaceChildren(h('p', { class: 'muted small', text: 'O repositório está vazio. Envie o PDF, a imagem ou o vídeo pela aba "Repositório" da área do gestor.' }));
+    return;
+  }
+  list.replaceChildren(...state.library.map((it) => {
+    const show = h('button', { class: 'btn btn-sm btn-primary', type: 'button' }, icon('play'), 'Mostrar');
+    show.addEventListener('click', () => send('pres', { action: 'show', itemId: it.id, ...presOptions() }));
+    const info = it.kind === 'link' ? it.linkName : it.kind === 'pdf' ? `PDF · ${it.pages || 1} página${(it.pages || 1) > 1 ? 's' : ''}` : KIND_NAME[it.kind] || '';
+    return h('div', { class: 'gv-item' }, icon(it.kind === 'video' || it.kind === 'link' ? 'video' : 'file'),
+      h('div', {}, h('strong', { text: it.label, title: it.label }), h('span', { text: info })),
+      show);
   }));
 }
 
@@ -434,6 +534,7 @@ function renderAll() {
   renderMusic();
   renderQR();
   renderVideos(false);
+  renderPres(false);
 }
 
 socket.on('snapshot', (s) => {
@@ -462,6 +563,7 @@ setInterval(() => {
   if (!state.live) return;
   renderTimer();
   renderBreak();
+  if (state.live.pres) { const pg = document.getElementById('pr-page'); if (pg) pg.textContent = presPageText(state.live.pres); renderStatus(); }
   const el = document.getElementById('mn-time');
   const cur = state.live.moment;
   if (el && cur) el.textContent = clock(cur.startedAt + cur.durationMin * 60e3 - serverNow());

@@ -7,7 +7,7 @@ Sistema para projeção de palestras e eventos: modo apresentador para o profess
 ## O que faz
 
 - **Professor:** slide atual, próximo slide, anotações, caneta, ponteiro, tela preta/espera, mostrar a própria tela e controle pelo celular (QR code).
-- **Organização (gestor):** painéis com login próprio, programação da sala (check-in, palestra, coffee break), cronômetro, pausas, música ambiente, QR code na tela, vídeos do repositório, mensagens e alertas na TV de retorno, lixeira, histórico e PDF final.
+- **Organização (gestor):** painéis com login próprio, programação da sala (check-in, palestra, coffee break), cronômetro, pausas, música ambiente, QR code na tela, apresentação na tela (PDF, imagem ou vídeo do repositório, automática ou manual, em loop ou parada — por cima de tudo ou no lugar da tela de espera), vídeos do repositório, mensagens e alertas na TV de retorno, lixeira, histórico e PDF final.
 - **Telas:** projeção por link (sem senha), em quantos computadores quiser, e TV de retorno para o palestrante.
 - Funciona no computador, no tablet e no celular.
 

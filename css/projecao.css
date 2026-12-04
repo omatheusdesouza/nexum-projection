@@ -19,7 +19,11 @@ body.projection.idle, body.projection.idle * { cursor: none !important; }
 .waiting .w-count { font-size: clamp(64px, 14vw, 220px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; }
 
 /* Vídeo da organização (por cima de tudo) */
-.gvideo { position: fixed; inset: 0; z-index: 13; background: #000; }
+.gvideo { position: fixed; inset: 0; z-index: 14; background: #000; }
+/* Apresentação da organização: por cima de tudo (abaixo do vídeo) ou no lugar da tela de espera (abaixo do QR) */
+.pres { position: fixed; inset: 0; z-index: 13; background: #000; }
+.pres.standby { z-index: 8; }
+.pres.hidden { display: none; }
 .gvideo.hidden { display: none; }
 
 /* Espelho na página do gestor: sem avisos nem botões */

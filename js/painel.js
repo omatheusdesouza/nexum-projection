@@ -250,12 +250,13 @@ function renderMode() {
   const mode = live.mode || 'slide';
   const sharing = !!(sharer && sharer.active);
   const gv = live.gvideo;
+  const prCover = live.pres && live.pres.where !== 'standby' ? live.pres : null;
   const moment = live.moment && live.moment.kind !== 'palestra' ? live.moment : null;
   $('t-black').className = `tool${mode === 'black' ? ' on-warn' : ''}`;
   $('t-logo').className = `tool${mode === 'logo' ? ' on-warn' : ''}`;
   $('t-share').className = `tool${sharing ? ' on-live' : ''}`;
   $('t-share').lastChild.textContent = sharing ? 'Parar de mostrar a tela' : 'Mostrar minha tela';
-  ink.setVisible(mode === 'slide' && !sharing && !gv && !moment);
+  ink.setVisible(mode === 'slide' && !sharing && !gv && !prCover && !moment);
   if (mode !== 'slide' || sharing) { if (pen.tool) setTool(null); }
 
   // Um aviso por vez, do mais importante para o menos.
@@ -264,6 +265,7 @@ function renderMode() {
   let until = null;
   let action = null;
   if (gv) { kind = 'org'; text = `A organização está exibindo um vídeo na projeção: "${gv.item.label}".`; }
+  else if (prCover) { kind = 'org'; text = `A organização está exibindo uma apresentação na projeção: "${prCover.item.label}". Seus slides voltam quando ela tirar.`; }
   else if (sharing) { kind = 'share'; text = MODE_TEXT.share; action = ['Parar e voltar ao slide', () => sharer.stop(true)]; }
   else if (mode === 'break') { kind = 'org'; text = 'PAUSA definida pela organização · volta em'; until = live.breakUntil; }
   else if (moment) { kind = 'org'; text = `Momento atual: ${moment.title}. A plateia vê a contagem deste momento; a palestra começa quando a organização liberar.`; until = momentEnd(moment); }
