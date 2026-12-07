@@ -2,7 +2,7 @@
 // Sempre tenta a versão nova na internet primeiro; a cópia guardada só é usada se a rede falhar.
 // O Supabase (dados, arquivos e tempo real) nunca passa por aqui.
 // Mude o número a cada publicação para o app avisar "Nova versão disponível".
-const CACHE = 'nexum-v5';
+const CACHE = 'nexum-v6';
 const SHELL = ['./', './index.html', './gestor.html', './painel.html', './sala.html', './projecao.html', './retorno.html', './remoto.html',
   './css/app.css', './manifest.webmanifest', './img/nexum-logo.webp', './img/nexum-icone.svg', './img/app-192.png'];
 

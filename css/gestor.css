@@ -195,3 +195,4 @@
 .panel-dates { font-weight: 600; color: var(--text); }
 .badge-info { background: var(--accent-soft); color: var(--accent); }
 .badge-done { background: var(--surface-3); color: var(--muted); }
+.live-hidden-note { grid-column: 1 / -1; text-align: center; margin: 4px 0 0; }

@@ -166,28 +166,51 @@ export function createLiveView(grid, { socket, onMessage, onOpenPanel }) {
     }
   }
 
+  /** Curso concluído: a última data já passou ou o último dia foi encerrado ("Encerrar o curso"). Sai do Ao vivo. */
+  function concluded(p) {
+    const days = (p.live && p.live.courseDays) || [];
+    if (!days.length) return false;
+    const d = new Date(serverNow());
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (today > days[days.length - 1]) return true;
+    const closed = p.live && p.live.dayClosed;
+    return !!closed && closed >= days.length && !(p.live && p.live.moment);
+  }
+
+  let lastList = [];
   function renderAll(list) {
+    lastList = list;
     panels.clear();
     for (const p of list) panels.set(p.id, p);
-    for (const [id, c] of cards) if (!panels.has(id)) { c.el.remove(); cards.delete(id); }
-    if (!list.length) {
+    const shown = list.filter((p) => !concluded(p));
+    const hidden = list.length - shown.length;
+    for (const [id, c] of cards) if (!shown.some((p) => p.id === id)) { c.el.remove(); cards.delete(id); }
+    grid.querySelector('.live-hidden-note')?.remove();
+    const note = hidden ? h('p', { class: 'live-hidden-note muted small' },
+      `${hidden} curso${hidden > 1 ? 's concluídos não aparecem' : ' concluído não aparece'} aqui. Veja em Painéis › Concluídos.`) : null;
+    if (!shown.length) {
       grid.replaceChildren(h('div', { class: 'empty' },
-        h('h2', { text: 'Nenhum painel criado ainda' }),
-        h('p', { text: 'Crie os painéis na aba "Painéis". Eles aparecem aqui durante o evento.' })));
+        h('h2', { text: list.length ? 'Nenhum curso em andamento' : 'Nenhum painel criado ainda' }),
+        h('p', { text: list.length ? 'Os cursos concluídos saem daqui sozinhos. Veja-os em Painéis › Concluídos.' : 'Crie os painéis na aba "Painéis". Eles aparecem aqui durante o evento.' })));
       return;
     }
     grid.querySelector('.empty')?.remove();
-    for (const p of list) {
+    for (const p of shown) {
       if (!cards.has(p.id)) cards.set(p.id, buildCard(p));
       grid.append(cards.get(p.id).el); // mantém a ordem
       renderCard(p.id);
     }
+    if (note) grid.append(note);
   }
+  // Virou o dia (ou o curso terminou): confere de minuto em minuto.
+  setInterval(() => { if (lastList.length) renderAll(lastList); }, 60000);
 
   const update = (panelId, fn) => {
     const p = panels.get(panelId);
     if (!p) return;
+    const was = concluded(p);
     fn(p);
+    if (was !== concluded(p)) { renderAll(lastList); return; }
     renderCard(panelId);
   };
 
