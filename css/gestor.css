@@ -185,3 +185,13 @@
   .trash-row { grid-template-columns: 110px 1fr; }
   .trash-actions { grid-column: 1 / -1; }
 }
+
+/* Filtro por situação do curso */
+.seg-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.seg-filter .seg { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
+.seg-filter .seg.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.seg-filter .seg-n { min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--surface-3); color: var(--muted); font-size: 12px; text-align: center; }
+.seg-filter .seg.on .seg-n { background: rgba(255,255,255,.22); color: #fff; }
+.panel-dates { font-weight: 600; color: var(--text); }
+.badge-info { background: var(--accent-soft); color: var(--accent); }
+.badge-done { background: var(--surface-3); color: var(--muted); }

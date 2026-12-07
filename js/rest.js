@@ -54,6 +54,7 @@ const ROUTES = [
   ['GET', /^\/api\/gestor\/panels$/, () => rpc('nx_gestor_panels', { p_token: session.get() })],
   ['POST', /^\/api\/gestor\/panels$/, (_p, b) => rpc('nx_gestor_panel_create', { p_token: session.get(), p_name: b.name, p_username: b.username, p_password: b.password })],
   ['PATCH', /^\/api\/gestor\/panels\/(\d+)$/, ([id], b) => rpc('nx_gestor_panel_update', { p_token: session.get(), p_id: Number(id), p_patch: b })],
+  ['DELETE', /^\/api\/gestor\/panels\/(\d+)$/, async ([id]) => cleanup(await rpc('nx_gestor_panel_delete', { p_token: session.get(), p_id: Number(id) }))],
   ['POST', /^\/api\/gestor\/panels\/(\d+)\/password$/, ([id], b) => rpc('nx_gestor_panel_password', { p_token: session.get(), p_id: Number(id), p_password: b.password })],
   ['POST', /^\/api\/gestor\/panels\/(\d+)\/screens$/, ([id], b) => rpc('nx_gestor_screen_save', { p_token: session.get(), p_panel: Number(id), p_id: null, p_body: b })],
   ['PATCH', /^\/api\/gestor\/screens\/(\d+)$/, ([id], b) => rpc('nx_gestor_screen_save', { p_token: session.get(), p_panel: null, p_id: Number(id), p_body: b })],

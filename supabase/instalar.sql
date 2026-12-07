@@ -170,6 +170,12 @@ alter table nx_panels add column if not exists pres_playing int not null default
 alter table nx_panels add column if not exists pres_position double precision not null default 0;
 alter table nx_panels add column if not exists pres_updated_at bigint not null default 0;
 
+-- Cursos de vários dias: datas do curso, dia encerrado e horário de cada momento.
+alter table nx_panels add column if not exists course_days jsonb not null default '[]';
+alter table nx_panels add column if not exists day_closed int;
+alter table nx_moments add column if not exists day int not null default 1;
+alter table nx_moments add column if not exists start_hm text;
+
 -- Ninguém lê nem grava as tabelas diretamente: tudo passa pelas funções abaixo, que conferem o acesso.
 do $$
 declare t text;
@@ -316,7 +322,8 @@ $$;
 create or replace function nx__moment_dto(m nx_moments) returns jsonb
 language sql immutable
 as $$ select case when m.id is null then null else
-  jsonb_build_object('id', m.id, 'kind', m.kind, 'title', m.title, 'durationMin', m.duration_min, 'music', m.music = 1) end $$;
+  jsonb_build_object('id', m.id, 'kind', m.kind, 'title', m.title, 'durationMin', m.duration_min, 'music', m.music = 1,
+    'day', m.day, 'start', m.start_hm) end $$;
 
 create or replace function nx__moments(p_panel bigint) returns jsonb
 language sql stable security definer set search_path = public
@@ -342,6 +349,21 @@ begin
   return m.id is null or m.kind = 'palestra';
 end $$;
 
+-- Fim previsto do momento: no dia marcado do curso vale o horário da programação (ex.: coffee até 10:00,
+-- mesmo que tenha sido liberado atrasado); fora da data, conta a duração a partir de quando foi liberado.
+create or replace function nx__moment_ends(p nx_panels, m nx_moments) returns bigint
+language plpgsql stable as $$
+declare d text;
+begin
+  if m.id is null then return null; end if;
+  d := p.course_days ->> (m.day - 1);
+  if m.start_hm ~ '^\d{2}:\d{2}$' and d ~ '^\d{4}-\d{2}-\d{2}$'
+     and d::date = (to_timestamp(nx__now() / 1000.0) at time zone 'America/Sao_Paulo')::date then
+    return (extract(epoch from ((d::date + m.start_hm::time) at time zone 'America/Sao_Paulo')) * 1000)::bigint + m.duration_min * 60000;
+  end if;
+  return coalesce(p.moment_started_at, nx__now()) + m.duration_min * 60000;
+end $$;
+
 create or replace function nx__moment_state(p nx_panels) returns jsonb
 language plpgsql stable security definer set search_path = public
 as $$
@@ -351,8 +373,10 @@ begin
   if m.id is null then return null; end if;
   select count(*) into total from nx_moments where panel_id = p.id;
   select count(*) into idx from nx_moments where panel_id = p.id and (position, id) < (m.position, m.id);
-  select * into nxt from nx_moments where panel_id = p.id and (position, id) > (m.position, m.id) order by position, id limit 1;
-  return nx__moment_dto(m) || jsonb_build_object('startedAt', p.moment_started_at, 'index', idx, 'total', total, 'next', nx__moment_dto(nxt));
+  -- "A seguir" só olha o mesmo dia: depois do último momento do dia vem o encerramento.
+  select * into nxt from nx_moments where panel_id = p.id and day = m.day and (position, id) > (m.position, m.id) order by position, id limit 1;
+  return nx__moment_dto(m) || jsonb_build_object('startedAt', p.moment_started_at, 'endsAt', nx__moment_ends(p, m),
+    'index', idx, 'total', total, 'next', nx__moment_dto(nxt));
 end $$;
 
 create or replace function nx__gvideo_state(p nx_panels) returns jsonb
@@ -425,6 +449,7 @@ begin
     'moment', nx__moment_state(p),
     'gvideo', nx__gvideo_state(p),
     'pres', nx__pres_state(p),
+    'courseDays', p.course_days, 'dayClosed', p.day_closed,
     'palestraAllowed', nx__palestra_allowed(p),
     'serverNow', nx__now());
 end $$;
@@ -755,9 +780,27 @@ begin
      where id = p_panel;
     perform nx__notify(p_panel, 'live');
 
+  elsif ev = 'moment' and coalesce((msg ->> 'endDay')::boolean, false) then
+    -- Encerra o dia: a sala para, o slide do professor fica guardado e a plateia vê a tela de espera.
+    m := nx__current_moment(p);
+    if m.id is null then perform nx__err('Nenhum dia da programação está em andamento.'); end if;
+    update nx_panels set moment_id = null, moment_started_at = null, music_on = 0, day_closed = m.day,
+      live_mode = case when live_mode in ('slide', 'break') then 'logo' else live_mode end, break_until = null,
+      gvideo_id = null, gvideo_playing = 0
+    where id = p_panel;
+    if p.timer_running = 1 then
+      update nx_panels set timer_running = 0, timer_elapsed = p.timer_elapsed + (t - coalesce(p.timer_started_at, t)), timer_started_at = null where id = p_panel;
+    end if;
+    perform nx__log(p_panel, 'Gestor', 'Dia ' || m.day || ' encerrado', 'O slide do professor fica guardado para continuar no dia seguinte.');
+    perform nx__notify(p_panel, 'live');
+    perform nx__notify(p_panel, 'timer');
+
   elsif ev = 'moment' then
     if coalesce((msg ->> 'end')::boolean, false) then
       null; -- sem momento: encerra a programação
+    elsif msg ? 'day' and msg ->> 'day' is not null then
+      select * into target from nx_moments where panel_id = p_panel and day = (msg ->> 'day')::int order by position, id limit 1;
+      if target.id is null then perform nx__err('Esse dia não tem programação.'); end if;
     elsif msg ? 'id' and msg ->> 'id' is not null then
       select * into target from nx_moments where id = (msg ->> 'id')::bigint and panel_id = p_panel;
       if target.id is null then perform nx__err('Momento não encontrado.'); end if;
@@ -765,18 +808,36 @@ begin
       dir := case when coalesce((msg ->> 'dir')::numeric, 1) < 0 then -1 else 1 end;
       m := nx__current_moment(p);
       if dir > 0 then
-        select * into target from nx_moments where panel_id = p_panel
-          and (m.id is null or (position, id) > (m.position, m.id)) order by position, id limit 1;
-        if target.id is null then perform nx__err('Este já é o último momento da programação.'); end if;
+        if m.id is null then
+          -- Começar: o primeiro momento do dia seguinte ao último encerrado (ou do 1º dia).
+          select * into target from nx_moments where panel_id = p_panel and day > coalesce(p.day_closed, 0) order by position, id limit 1;
+          if target.id is null then select * into target from nx_moments where panel_id = p_panel order by position, id limit 1; end if;
+          if target.id is null then perform nx__err('A programação está vazia.'); end if;
+        else
+          select * into target from nx_moments where panel_id = p_panel and day = m.day
+            and (position, id) > (m.position, m.id) order by position, id limit 1;
+          if target.id is null then
+            if exists (select 1 from nx_moments where panel_id = p_panel and day > m.day) then
+              perform nx__err('Este é o último momento do dia ' || m.day || '. Use "Encerrar o dia" e, no dia seguinte, "Começar".');
+            end if;
+            perform nx__err('Este já é o último momento da programação.');
+          end if;
+        end if;
       else
         if m.id is null then perform nx__err('Este já é o primeiro momento.'); end if;
-        select * into target from nx_moments where panel_id = p_panel and (position, id) < (m.position, m.id) order by position desc, id desc limit 1;
+        select * into target from nx_moments where panel_id = p_panel and day = m.day and (position, id) < (m.position, m.id) order by position desc, id desc limit 1;
         if target.id is null then perform nx__err('Este já é o primeiro momento.'); end if;
       end if;
     end if;
     if p.live_mode = 'break' then update nx_panels set live_mode = 'slide', break_until = null where id = p_panel; end if;
     update nx_panels set moment_id = target.id, moment_started_at = case when target.id is null then null else t end,
       music_on = case when target.id is not null and target.music = 1 then 1 else 0 end where id = p_panel;
+    -- Dia seguinte: quando o curso volta, a projeção sai da tela de espera e mostra o slide onde parou.
+    if target.id is null or target.kind = 'palestra' then
+      update nx_panels set day_closed = null,
+        live_mode = case when p.day_closed is not null and live_mode = 'logo' and target.id is not null then 'slide' else live_mode end
+      where id = p_panel;
+    end if;
     if target.id is not null and (target.kind = 'palestra' or p.moment_id is null) then
       update nx_panels set timer_running = 0, timer_elapsed = 0, timer_started_at = null where id = p_panel;
     elsif p.timer_running = 1 then
@@ -1352,6 +1413,8 @@ as $$
   select jsonb_build_object('id', p.id, 'name', p.name, 'active', p.active = 1, 'blocked', nx__block_reason(p),
     'trashCount', (select count(*) from nx_slides where panel_id = p.id and deleted_at is not null),
     'validFrom', p.valid_from, 'validUntil', p.valid_until, 'durationMin', p.duration_min, 'qrLinks', p.qr_links,
+    'courseDays', p.course_days, 'dayClosed', p.day_closed,
+    'momentCount', (select count(*) from nx_moments where panel_id = p.id),
     'username', (select username from nx_accounts where panel_id = p.id and role = 'painel' limit 1),
     'slideCount', (select count(*) from nx_slides where panel_id = p.id and deleted_at is null),
     'live', jsonb_build_object('slideId', p.live_slide_id, 'mode', p.live_mode),
@@ -1372,7 +1435,7 @@ language plpgsql security definer set search_path = public
 as $$
 begin
   perform nx__gestor(p_token);
-  return (select coalesce(jsonb_agg(nx__panel_summary(p) order by p.created_at, p.id), '[]'::jsonb) from nx_panels p);
+  return (select coalesce(jsonb_agg(nx__panel_summary(p) order by p.course_days ->> 0 nulls last, p.created_at, p.id), '[]'::jsonb) from nx_panels p);
 end $$;
 
 create or replace function nx__check_username(p_username text, p_except bigint) returns void
@@ -1472,6 +1535,21 @@ begin
     perform nx__notify(p.id, 'panel');
   end if;
 
+  if p_patch ? 'courseDays' then
+    if jsonb_typeof(p_patch -> 'courseDays') <> 'array' or jsonb_array_length(p_patch -> 'courseDays') > 10 then
+      perform nx__err('Informe de 1 a 10 datas de curso.');
+    end if;
+    if exists (select 1 from jsonb_array_elements_text(p_patch -> 'courseDays') d where d !~ '^\d{4}-\d{2}-\d{2}$') then
+      perform nx__err('Data de curso inválida.');
+    end if;
+    update nx_panels set course_days = (select coalesce(jsonb_agg(d order by d), '[]'::jsonb)
+      from (select distinct d::date::text as d from jsonb_array_elements_text(p_patch -> 'courseDays') d) x) where id = p.id;
+    perform nx__log(p.id, 'Gestor', 'Datas do curso definidas',
+      coalesce((select string_agg(to_char(d::date, 'DD/MM/YYYY'), ', ' order by d) from jsonb_array_elements_text(p_patch -> 'courseDays') d), 'sem data'));
+    perform nx__notify(p.id, 'panel');
+    perform nx__notify(p.id, 'live');
+  end if;
+
   if p_patch ? 'active' then
     update nx_panels set active = case when (p_patch ->> 'active')::boolean then 1 else 0 end where id = p.id;
     perform nx__log(p.id, 'Gestor', case when (p_patch ->> 'active')::boolean then 'Painel ativado' else 'Painel desativado' end);
@@ -1482,6 +1560,29 @@ begin
   if p_patch ? 'name' then perform nx__notify(p.id, 'panel'); end if;
   select * into p from nx_panels where id = p_id;
   return nx__panel_summary(p);
+end $$;
+
+-- Exclui a sala e tudo dela (slides, arquivos, telas, programação, mensagens, histórico). Não tem volta.
+create or replace function nx_gestor_panel_delete(p_token text, p_id bigint) returns jsonb
+language plpgsql security definer set search_path = public
+as $$
+declare p nx_panels; r jsonb; paths jsonb := '[]'; fpaths text[]; fp text; path text;
+begin
+  perform nx__gestor(p_token);
+  select * into p from nx_panels where id = p_id;
+  if p.id is null then perform nx__err('Essa sala já foi excluída.', 'NX404'); end if;
+  r := nx__delete_all(p.id, true);
+  paths := coalesce(r -> 'paths', '[]'::jsonb);
+  select array_agg(stored_name) into fpaths from nx_files where panel_id = p.id;
+  delete from nx_logs where panel_id = p.id;
+  delete from nx_panels where id = p.id;
+  foreach fp in array coalesce(fpaths, array[]::text[]) loop
+    path := nx__release(fp);
+    if path is not null and not paths ? path then paths := paths || to_jsonb(path); end if;
+  end loop;
+  perform nx__log(null, 'Gestor', 'Sala excluída definitivamente', p.name);
+  perform nx__notify(p.id, 'panel');
+  return jsonb_build_object('ok', true, 'paths', paths);
 end $$;
 
 create or replace function nx_gestor_panel_password(p_token text, p_id bigint, p_password text) returns jsonb
@@ -1674,12 +1775,12 @@ end $$;
 create or replace function nx_gestor_moments_set(p_token text, p_panel bigint, p_list jsonb) returns jsonb
 language plpgsql security definer set search_path = public
 as $$
-declare p nx_panels; cur nx_moments; m jsonb; i int := 0; kind text; title text; dur numeric; keep bigint; nid bigint; names text := '';
+declare p nx_panels; cur nx_moments; m jsonb; i int := 0; kind text; title text; dur numeric; keep bigint; nid bigint; names text := ''; dday int; st text;
 begin
   perform nx__gestor(p_token);
   select * into p from nx_panels where id = p_panel;
   if p.id is null then perform nx__err('Painel não encontrado.', 'NX404'); end if;
-  if jsonb_typeof(p_list) <> 'array' or jsonb_array_length(p_list) > 30 then perform nx__err('Programação inválida (no máximo 30 momentos).'); end if;
+  if jsonb_typeof(p_list) <> 'array' or jsonb_array_length(p_list) > 120 then perform nx__err('Programação inválida (no máximo 120 momentos).'); end if;
   -- Confere tudo antes de gravar.
   for m in select * from jsonb_array_elements(p_list) loop
     i := i + 1;
@@ -1687,18 +1788,26 @@ begin
     dur := round(coalesce(nullif(m ->> 'durationMin', '')::numeric, 0));
     if title = '' then perform nx__err('Dê um nome ao momento ' || i || '.'); end if;
     if dur < 1 or dur > 720 then perform nx__err('A duração de "' || title || '" precisa ser de 1 minuto a 12 horas.'); end if;
+    if coalesce(m ->> 'start', '') <> '' and (m ->> 'start') !~ '^([01]\d|2[0-3]):[0-5]\d$' then perform nx__err('Horário inválido em "' || title || '".'); end if;
   end loop;
+  if jsonb_array_length(p_list) > 0 and (select max(coalesce((x ->> 'day')::int, 1)) from jsonb_array_elements(p_list) x) > 10 then
+    perform nx__err('No máximo 10 dias de curso.');
+  end if;
   cur := nx__current_moment(p);
   delete from nx_moments where panel_id = p.id;
   i := 0;
-  for m in select * from jsonb_array_elements(p_list) loop
-    kind := case when m ->> 'kind' in ('checkin', 'palestra', 'coffee', 'pausa', 'outro') then m ->> 'kind' else 'outro' end;
+  -- Grava em ordem de dia (e, dentro do dia, na ordem enviada).
+  for m in select x.v from jsonb_array_elements(p_list) with ordinality as x(v, ord)
+           order by greatest(coalesce((x.v ->> 'day')::int, 1), 1), x.ord loop
+    kind := case when m ->> 'kind' in ('checkin', 'palestra', 'coffee', 'almoco', 'pausa', 'outro') then m ->> 'kind' else 'outro' end;
     title := left(btrim(m ->> 'title'), 60);
     dur := round((m ->> 'durationMin')::numeric);
-    insert into nx_moments (panel_id, position, kind, title, duration_min, music)
-    values (p.id, i, kind, title, dur, case when coalesce((m ->> 'music')::boolean, false) then 1 else 0 end) returning id into nid;
-    if cur.id is not null and keep is null and cur.kind = kind and cur.title = title then keep := nid; end if;
-    names := names || case when names = '' then '' else ' · ' end || title || ' (' || nx__fmt_dur(dur::int) || ')';
+    dday := greatest(coalesce((m ->> 'day')::int, 1), 1);
+    st := nullif(m ->> 'start', '');
+    insert into nx_moments (panel_id, position, kind, title, duration_min, music, day, start_hm)
+    values (p.id, i, kind, title, dur, case when coalesce((m ->> 'music')::boolean, false) then 1 else 0 end, dday, st) returning id into nid;
+    if cur.id is not null and keep is null and cur.kind = kind and cur.title = title and cur.day = dday then keep := nid; end if;
+    names := names || case when names = '' then '' else ' · ' end || 'D' || dday || ' ' || coalesce(st || ' ', '') || title;
     i := i + 1;
   end loop;
   update nx_panels set moment_id = keep where id = p.id;

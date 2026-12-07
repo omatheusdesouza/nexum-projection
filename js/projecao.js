@@ -302,6 +302,16 @@ function momentCovers() {
   return !!(m && m.kind !== 'palestra');
 }
 
+/** Depois de "Encerrar o dia": a tela de espera se despede até o próximo dia do curso. */
+function dayClosedText() {
+  const l = state && state.live;
+  if (!l || !l.dayClosed) return '';
+  const next = (l.courseDays || [])[l.dayClosed];
+  if (!next) return (l.courseDays || []).length ? 'Obrigado pela presença!' : 'Até amanhã!';
+  const [, mm, dd] = next.split('-');
+  return `Até amanhã! Voltamos no dia ${dd}/${mm}.`;
+}
+
 function momentScreen() {
   const m = state.live.moment;
   const box = waitingScreen('');
@@ -313,7 +323,7 @@ function momentScreen() {
   count.id = 'break-count';
   box.insertBefore(tag, box.querySelector('.w-title'));
   box.insertBefore(count, box.querySelector('.w-sub'));
-  box._until = (m.startedAt || serverNow()) + m.durationMin * 60e3;
+  box._until = m.endsAt || (m.startedAt || serverNow()) + m.durationMin * 60e3;
   box._next = m.next ? m.next.title : '';
   updateBreak(box);
   return box;
@@ -330,9 +340,9 @@ function applyMode() {
   else if (mode === 'logo') cover = 'logo';
   if (cover) {
     const m = state.live.moment;
-    const key = `${cover}:${state.live.breakUntil || ''}:${m ? `${m.id}/${m.startedAt}` : ''}:${state.branding && state.branding.logo}`;
+    const key = `${cover}:${state.live.breakUntil || ''}:${m ? `${m.id}/${m.startedAt}/${m.endsAt}` : ''}:${state.branding && state.branding.logo}:${state.live.dayClosed || ''}`;
     if (els.standby.dataset.key !== key) {
-      els.standby.replaceChildren(cover === 'break' ? breakScreen() : cover === 'moment' ? momentScreen() : waitingScreen('Voltamos em instantes'));
+      els.standby.replaceChildren(cover === 'break' ? breakScreen() : cover === 'moment' ? momentScreen() : waitingScreen(dayClosedText() || 'Voltamos em instantes'));
       els.standby.dataset.key = key;
     }
     els.standby.classList.remove('hidden');

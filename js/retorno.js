@@ -123,7 +123,7 @@ function renderTimer() {
   const moment = state.live && state.live.moment;
   // Antes de a palestra começar: a contagem do momento atual (check-in, coffee break...).
   if (!t.started && moment && moment.kind !== 'palestra' && moment.startedAt) {
-    const left = (moment.startedAt + moment.durationMin * 60e3 - serverNow()) / 1000;
+    const left = ((moment.endsAt || moment.startedAt + moment.durationMin * 60e3) - serverNow()) / 1000;
     $('rt-timer-title').textContent = moment.title;
     $('rt-timer').textContent = fmt(Math.ceil(left));
     $('rt-timer-sub').textContent = moment.next ? `A seguir: ${moment.next.title}` : 'Aguardando a organização';

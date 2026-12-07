@@ -65,7 +65,7 @@ function renderModeText() {
   else if (live.pres && live.pres.where !== 'standby') text = `Apresentação da organização na tela: ${live.pres.item.label}`;
   else if (mode === 'break' && live.breakUntil) text = `PAUSA da organização · volta em ${clock(live.breakUntil - serverNow())}`;
   else if (live.moment && live.moment.kind !== 'palestra' && live.moment.startedAt) {
-    text = `${live.moment.title} · ${clock(live.moment.startedAt + live.moment.durationMin * 60e3 - serverNow())} · aguardando a organização`;
+    text = `${live.moment.title} · ${clock((live.moment.endsAt || live.moment.startedAt + live.moment.durationMin * 60e3) - serverNow())} · aguardando a organização`;
   }
   $('r-mode').textContent = text || '';
   $('r-mode').classList.toggle('hidden', !text);

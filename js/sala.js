@@ -10,7 +10,7 @@ const state = { panel: null, screens: [], live: null, timer: null, moments: [], 
 const projScreens = () => state.screens.filter((s) => s.kind !== 'retorno');
 const tvScreens = () => state.screens.filter((s) => s.kind === 'retorno');
 
-const KINDS = { checkin: 'Check-in', palestra: 'Palestra', coffee: 'Coffee break', pausa: 'Pausa', outro: 'Outro' };
+const KINDS = { checkin: 'Check-in', palestra: 'Curso', coffee: 'Coffee break', almoco: 'Almoço', pausa: 'Pausa', outro: 'Outro' };
 const MUSIC = { animada: 'Animada', cafe: 'Café', calma: 'Calma' };
 
 const clock = (ms) => {
@@ -83,6 +83,7 @@ function audienceSees() {
   if (l.mode === 'break') return ['Pausa', `Contagem da pausa até ${hhmm(l.breakUntil)}.`];
   if (l.moment && l.moment.kind !== 'palestra') return [l.moment.title, 'Contagem do momento da programação.'];
   if (l.mode === 'share') return ['Tela do professor', 'O professor está mostrando a tela do computador.'];
+  if (l.mode === 'logo' && l.dayClosed && !pr) return ['Tela de espera', `Dia ${l.dayClosed} encerrado: a plateia vê a despedida até o próximo dia.`];
   if (l.mode === 'logo') return pr ? ['Apresentação', `${presText} No lugar da tela de espera.`] : ['Tela de espera', 'O professor pôs a tela de espera.'];
   if (l.slide) return ['Palestra', `Slides do professor.${pr ? ` A apresentação "${pr.item.label}" volta quando a tela de espera aparecer.` : ''}`];
   return pr ? ['Apresentação', `${presText} No lugar da tela de espera.`] : ['Tela de espera', 'Nenhum slide projetado ainda.'];
@@ -99,110 +100,260 @@ function renderStatus() {
   $('s-status-text').textContent = [text, ...extra].join(' · ');
 }
 
-// ---------- Programação ----------
+// ---------- Programação (cursos de 1, 2 ou 3 dias, com horário) ----------
+
+const pad = (n) => String(n).padStart(2, '0');
+const toMin = (hm) => { const [a, b] = String(hm || '').split(':').map(Number); return Number.isFinite(a) && Number.isFinite(b) ? a * 60 + b : null; };
+const toHm = (min) => `${pad(Math.floor(min / 60) % 24)}:${pad(min % 60)}`;
+const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+function dayLabel(n, days) {
+  const d = days[n - 1];
+  if (!d) return `Dia ${n}`;
+  const dt = new Date(`${d}T12:00:00`);
+  return `Dia ${n} · ${WEEK[dt.getDay()]}, ${pad(dt.getDate())}/${pad(dt.getMonth() + 1)}`;
+}
+const todayIso = () => { const d = new Date(serverNow()); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const courseDays = () => (state.live && state.live.courseDays) || (state.panel && state.panel.courseDays) || [];
+const momentEnd = (m) => m.endsAt || m.startedAt + m.durationMin * 60e3;
+const timeRange = (m) => (m.start ? `até ${toHm(toMin(m.start) + m.durationMin)}` : fmtDuration(m.durationMin));
+
+/** Dia que o botão "Começar" libera: o seguinte ao último encerrado, o de hoje pela data, ou o 1º. */
+function dayToStart(list) {
+  const days = [...new Set(list.map((m) => m.day || 1))].sort((a, b) => a - b);
+  const closed = state.live && state.live.dayClosed;
+  if (closed) return days.find((d) => d > closed) || null;
+  const idx = courseDays().indexOf(todayIso());
+  if (idx >= 0 && days.includes(idx + 1)) return idx + 1;
+  return days[0] || null;
+}
 
 $('btn-edit-moments').append(icon('edit'), 'Editar programação');
 $('btn-edit-moments').addEventListener('click', editMoments);
 $('btn-prev-moment').append(icon('prev'), 'Voltar um momento');
 $('btn-prev-moment').addEventListener('click', () => send('moment', { dir: -1 }));
-$('btn-end-program').append(icon('close'), 'Encerrar programação');
-$('btn-end-program').addEventListener('click', async () => {
-  const yes = await confirmDialog({ title: 'Encerrar a programação?', description: 'A sala sai da sequência de momentos e passa a mostrar só o conteúdo do professor.', confirmLabel: 'Encerrar' });
-  if (yes) send('moment', { end: true });
-});
-$('btn-next-moment').addEventListener('click', () => send('moment', { dir: 1 }));
+$('btn-end-program').addEventListener('click', () => endDay());
+
+async function endDay() {
+  const cur = state.live && state.live.moment;
+  if (!cur) return;
+  const last = !state.moments.some((m) => (m.day || 1) > (cur.day || 1));
+  const yes = await confirmDialog({
+    title: last ? 'Encerrar o curso?' : `Encerrar o dia ${cur.day || 1}?`,
+    description: last
+      ? 'A programação termina e a projeção vai para a tela de espera.'
+      : 'A programação para e a projeção vai para a tela de espera. O slide do professor fica guardado: no dia seguinte, clique em "Começar" e o curso continua de onde parou.',
+    confirmLabel: last ? 'Encerrar o curso' : 'Encerrar o dia',
+  });
+  if (yes) send('moment', { endDay: true });
+}
 
 function renderMoments() {
   const cur = state.live && state.live.moment;
   const list = state.moments;
+  const days = courseDays();
   const now = $('moment-now');
   const curIdx = cur ? list.findIndex((m) => m.id === cur.id) : -1;
+  const closed = state.live && state.live.dayClosed;
+  const startDay = cur ? null : dayToStart(list);
+  now.className = 'moment-now';
   if (!list.length) {
-    now.replaceChildren(h('div', { class: 'mn-sub', text: 'Sem programação. Crie os momentos (check-in, palestra, coffee break...) para controlar a sala passo a passo.' }));
+    now.replaceChildren(h('div', { class: 'mn-sub', text: 'Sem programação. Clique em "Editar programação" para colocar as datas do curso e montar os horários.' }));
   } else if (!cur) {
-    now.replaceChildren(h('div', { class: 'mn-title', text: 'Programação não iniciada' }), h('div', { class: 'mn-sub', text: 'Clique em "Começar" para liberar o primeiro momento.' }));
+    const title = closed ? (startDay ? `Dia ${closed} encerrado` : 'Curso encerrado') : 'Programação não iniciada';
+    const sub = closed
+      ? (startDay ? `O slide do professor está guardado. No dia ${startDay}${days[startDay - 1] ? ` (${dayLabel(startDay, days).split(' · ')[1]})` : ''}, clique em "Começar dia ${startDay}" e o curso continua de onde parou.` : 'Todos os dias da programação foram concluídos.')
+      : 'Clique em "Começar" para liberar o primeiro momento.';
+    now.replaceChildren(h('div', { class: 'mn-title', text: title }), h('div', { class: 'mn-sub', text: sub }));
   } else {
-    const left = cur.startedAt + cur.durationMin * 60e3 - serverNow();
+    const left = momentEnd(cur) - serverNow();
     now.className = `moment-now${left < 0 ? ' over' : ''}`;
     now.replaceChildren(
-      h('div', { class: 'mn-sub', text: `Agora (${curIdx + 1} de ${list.length}) · ${KINDS[cur.kind] || ''}` }),
+      h('div', { class: 'mn-sub', text: `Agora · ${dayLabel(cur.day || 1, days)} · ${KINDS[cur.kind] || ''}` }),
       h('div', { class: 'mn-title', text: cur.title }),
       h('div', { class: 'mn-time', id: 'mn-time', text: clock(left) }),
-      h('div', { class: 'mn-sub', text: left < 0 ? 'Tempo previsto já passou: avance quando quiser.' : `Previsto até ${hhmm(cur.startedAt + cur.durationMin * 60e3)}` }));
+      h('div', { class: 'mn-sub', text: left < 0 ? 'O horário previsto já passou: avance quando quiser.' : `Previsto até ${hhmm(momentEnd(cur))}` }));
   }
-  const next = cur ? list[curIdx + 1] : list[0];
-  const nb = $('btn-next-moment');
-  nb.replaceChildren(icon('next'), next ? (cur ? `Liberar próximo: ${next.title}` : `Começar: ${next.title}`) : 'Fim da programação');
-  nb.disabled = !next;
-  $('btn-prev-moment').classList.toggle('hidden', !cur || curIdx <= 0);
-  $('btn-end-program').classList.toggle('hidden', !cur);
 
-  // Horários previstos a partir do momento atual.
-  let t = cur ? cur.startedAt + cur.durationMin * 60e3 : null;
-  $('moments').replaceChildren(...list.map((m, i) => {
-    let when = fmtDuration(m.durationMin);
-    if (cur && i > curIdx) { when = `${hhmm(t)} · ${fmtDuration(m.durationMin)}`; t += m.durationMin * 60e3; }
+  const nb = $('btn-next-moment');
+  const next = cur ? list[curIdx + 1] : null;
+  const nextSameDay = next && (next.day || 1) === (cur.day || 1) ? next : null;
+  nb.onclick = null;
+  if (cur && nextSameDay) {
+    nb.replaceChildren(icon('next'), `Liberar próximo: ${nextSameDay.title}${nextSameDay.start ? ` (${nextSameDay.start})` : ''}`);
+    nb.disabled = false;
+    nb.onclick = () => send('moment', { dir: 1 });
+  } else if (cur) {
+    const last = !list.some((m) => (m.day || 1) > (cur.day || 1));
+    nb.replaceChildren(icon('check'), last ? 'Encerrar o curso' : `Encerrar o dia ${cur.day || 1}`);
+    nb.disabled = false;
+    nb.onclick = endDay;
+  } else if (startDay) {
+    const first = list.find((m) => (m.day || 1) === startDay);
+    nb.replaceChildren(icon('next'), `Começar dia ${startDay}: ${first.title}${first.start ? ` (${first.start})` : ''}`);
+    nb.disabled = false;
+    nb.onclick = () => send('moment', { day: startDay });
+  } else {
+    nb.replaceChildren(icon('check'), list.length ? 'Programação concluída' : 'Sem programação');
+    nb.disabled = true;
+  }
+  const prev = cur && curIdx > 0 ? list[curIdx - 1] : null;
+  $('btn-prev-moment').classList.toggle('hidden', !prev || (prev.day || 1) !== (cur.day || 1));
+  $('btn-end-program').replaceChildren(icon('close'), cur ? `Encerrar o dia ${cur.day || 1}` : 'Encerrar o dia');
+  $('btn-end-program').classList.toggle('hidden', !cur || !nextSameDay);
+
+  let lastDay = 0;
+  const items = [];
+  list.forEach((m, i) => {
+    const d = m.day || 1;
+    if (d !== lastDay) {
+      lastDay = d;
+      const isToday = days[d - 1] === todayIso();
+      items.push(h('li', { class: 'mi-day' }, h('span', { text: dayLabel(d, days) }), isToday ? h('span', { class: 'badge badge-ok', text: 'Hoje' }) : null));
+    }
     const go = h('button', { class: 'btn btn-sm btn-ghost', type: 'button', title: 'Ir direto para este momento' }, 'Ir');
     go.addEventListener('click', async () => {
-      const yes = await confirmDialog({ title: `Ir para "${m.title}"?`, description: 'A tela da plateia muda na hora.', confirmLabel: 'Ir para este momento' });
+      const yes = await confirmDialog({ title: `Ir para "${m.title}" (dia ${d})?`, description: 'A tela da plateia muda na hora.', confirmLabel: 'Ir para este momento' });
       if (yes) send('moment', { id: m.id });
     });
-    return h('li', { class: i === curIdx ? 'current' : i < curIdx ? 'done' : '' },
-      h('span', { class: 'mi-n', text: String(i + 1) }),
-      h('div', {}, h('strong', { text: m.title }), h('div', { class: 'mi-kind', text: `${KINDS[m.kind]}${m.music ? ' · com música' : ''}` })),
-      h('span', { class: 'mi-time', text: when }),
-      i === curIdx ? h('span', { class: 'badge badge-live', text: 'AGORA' }) : go);
-  }));
+    const done = cur ? i < curIdx : closed && d <= closed;
+    items.push(h('li', { class: i === curIdx ? 'current' : done ? 'done' : '' },
+      h('span', { class: 'mi-n', text: m.start || String(i + 1) }),
+      h('div', {}, h('strong', { text: m.title }), h('div', { class: 'mi-kind', text: `${KINDS[m.kind] || m.kind}${m.music ? ' · com música' : ''}` })),
+      h('span', { class: 'mi-time', text: timeRange(m) }),
+      i === curIdx ? h('span', { class: 'badge badge-live', text: 'AGORA' }) : go));
+  });
+  $('moments').replaceChildren(...items);
 }
 
-const TEMPLATE = [
-  { kind: 'checkin', title: 'Check-in', durationMin: 30, music: true },
-  { kind: 'palestra', title: 'Palestra', durationMin: 50, music: false },
-  { kind: 'coffee', title: 'Coffee break', durationMin: 20, music: true },
-  { kind: 'palestra', title: 'Palestra – 2ª parte', durationMin: 50, music: false },
-  { kind: 'outro', title: 'Encerramento', durationMin: 10, music: true },
-];
+/** Dia padrão do curso. lunchEnd: '13:00' ou '14:00'; end: '17:00' ou '18:00'. */
+function dayTemplate(day, lunchEnd = '13:00', end = '17:00') {
+  const rows = [
+    ['checkin', 'Check-in', '07:30', '08:00', true],
+    ['palestra', 'Curso', '08:00', '09:30', false],
+    ['coffee', 'Coffee break', '09:30', '10:00', true],
+    ['palestra', 'Curso', '10:00', '12:00', false],
+    ['almoco', 'Almoço', '12:00', lunchEnd, true],
+    ['palestra', 'Curso', lunchEnd, '15:30', false],
+    ['coffee', 'Coffee da tarde', '15:30', '16:00', true],
+    ['palestra', 'Curso', '16:00', end, false],
+  ];
+  return rows.map(([kind, title, start, fim, music]) => ({ day, kind, title, start, end: fim, music }));
+}
 
 function editMoments() {
-  let rows = state.moments.map((m) => ({ ...m }));
-  const list = h('div');
+  // Linhas com início e fim; programações antigas (só duração) ganham horários a partir das 08:00.
+  const fromState = () => {
+    const out = [];
+    let clockMin = {};
+    for (const m of state.moments) {
+      const d = m.day || 1;
+      const st = m.start ? toMin(m.start) : (clockMin[d] ?? 480);
+      out.push({ day: d, kind: m.kind, title: m.title, start: toHm(st), end: toHm(st + m.durationMin), music: !!m.music });
+      clockMin[d] = st + m.durationMin;
+    }
+    return out;
+  };
+  let rows = fromState();
+  let days = [...courseDays()];
+  const maxDay = Math.max(1, ...rows.map((r) => r.day));
+  while (days.length < maxDay) days.push('');
+  if (!days.length) days.push('');
+  const opts = {}; // por dia: { lunch, end }
+
+  const wrap = h('div');
   const err = h('div', { class: 'form-error hidden', role: 'alert' });
+
   const draw = () => {
-    list.replaceChildren(h('div', { class: 'mo-head' }, h('span', { text: 'Tipo' }), h('span', { text: 'Nome que aparece na tela' }), h('span', { text: 'Duração (horas e minutos)' }), h('span', { text: 'Música' }), h('span')),
-      ...rows.map((r, i) => {
-        const kind = h('select', {}, Object.entries(KINDS).map(([v, l]) => h('option', { value: v, text: l })));
+    const parts = [];
+    // Datas do curso
+    const dateList = h('div', { class: 'md-dates' }, ...days.map((d, i) => {
+      const inp = h('input', { type: 'date', value: d, 'aria-label': `Data do dia ${i + 1}` });
+      inp.addEventListener('change', () => { days[i] = inp.value; });
+      const rm = h('button', { class: 'icon-btn danger', type: 'button', title: `Tirar o dia ${i + 1}`, 'aria-label': `Tirar o dia ${i + 1}` }, icon('trash'));
+      rm.disabled = days.length === 1;
+      rm.addEventListener('click', () => {
+        days.splice(i, 1);
+        rows = rows.filter((r) => r.day !== i + 1).map((r) => (r.day > i + 1 ? { ...r, day: r.day - 1 } : r));
+        draw();
+      });
+      return h('label', { class: 'md-date' }, h('span', { text: `Dia ${i + 1}` }), inp, rm);
+    }));
+    const addDay = h('button', { class: 'btn btn-sm', type: 'button' }, icon('plus'), 'Adicionar dia');
+    addDay.disabled = days.length >= 10;
+    addDay.addEventListener('click', () => {
+      const last = days[days.length - 1];
+      let next = '';
+      if (last) { const dt = new Date(`${last}T12:00:00`); dt.setDate(dt.getDate() + 1); next = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`; }
+      days.push(next);
+      const n = days.length;
+      if (!rows.some((r) => r.day === n)) rows.push(...dayTemplate(n, (opts[n - 1] || {}).lunch, (opts[n - 1] || {}).end));
+      draw();
+    });
+    parts.push(h('div', { class: 'md-section' }, h('h3', { text: 'Datas do curso' }), dateList, h('div', { class: 'row-actions' }, addDay)));
+
+    // Um bloco por dia
+    days.forEach((_, di) => {
+      const d = di + 1;
+      const o = opts[d] || (opts[d] = { lunch: '13:00', end: '17:00' });
+      const lunch = h('select', { class: 'compact', 'aria-label': `Almoço do dia ${d}` }, h('option', { value: '13:00', text: 'Almoço 12h às 13h' }), h('option', { value: '14:00', text: 'Almoço 12h às 14h' }));
+      lunch.value = o.lunch;
+      lunch.addEventListener('change', () => { o.lunch = lunch.value; });
+      const end = h('select', { class: 'compact', 'aria-label': `Término do dia ${d}` }, h('option', { value: '17:00', text: 'Término às 17h' }), h('option', { value: '18:00', text: 'Término às 18h' }));
+      end.value = o.end;
+      end.addEventListener('change', () => { o.end = end.value; });
+      const apply = h('button', { class: 'btn btn-sm', type: 'button', title: 'Troca os horários deste dia pelo modelo padrão' }, icon('refresh'), 'Usar modelo padrão');
+      apply.addEventListener('click', () => {
+        rows = [...rows.filter((r) => r.day !== d), ...dayTemplate(d, o.lunch, o.end)].sort((a, b) => a.day - b.day);
+        draw();
+      });
+      const dayRows = rows.filter((r) => r.day === d);
+      const lines = dayRows.map((r) => {
+        const kind = h('select', { 'aria-label': 'Tipo' }, Object.entries(KINDS).map(([v, l]) => h('option', { value: v, text: l })));
         kind.value = r.kind;
         kind.addEventListener('change', () => {
+          if (!r.title || Object.values(KINDS).includes(r.title) || r.title === 'Curso') r.title = kind.value === 'palestra' ? 'Curso' : KINDS[kind.value];
           r.kind = kind.value;
-          if (!r.title || Object.values(KINDS).includes(r.title)) { r.title = KINDS[r.kind]; }
-          r.music = ['coffee', 'pausa', 'checkin'].includes(r.kind);
+          r.music = ['coffee', 'pausa', 'checkin', 'almoco'].includes(r.kind);
           draw();
         });
-        const title = h('input', { type: 'text', maxlength: '60' });
+        const title = h('input', { type: 'text', maxlength: '60', 'aria-label': 'Nome na tela' });
         title.value = r.title;
         title.addEventListener('input', () => { r.title = title.value; });
-        const dur = durationInput(r.durationMin, { label: `Duração de ${r.title || 'momento'}`, onChange: (v) => { r.durationMin = v === '' ? 0 : v; } }).el;
-        const mus = h('select', {}, h('option', { value: '1', text: 'Com música' }), h('option', { value: '0', text: 'Sem música' }));
+        const st = h('input', { type: 'time', value: r.start, 'aria-label': 'Início' });
+        st.addEventListener('change', () => { r.start = st.value; });
+        const en = h('input', { type: 'time', value: r.end, 'aria-label': 'Fim' });
+        en.addEventListener('change', () => { r.end = en.value; });
+        const mus = h('select', { 'aria-label': 'Música' }, h('option', { value: '1', text: 'Com música' }), h('option', { value: '0', text: 'Sem música' }));
+        mus.title = 'Música ambiente neste momento';
         mus.value = r.music ? '1' : '0';
         mus.addEventListener('change', () => { r.music = mus.value === '1'; });
-        const up = h('button', { class: 'icon-btn', type: 'button', title: 'Subir', 'aria-label': 'Subir' }, icon('prev'));
         const del = h('button', { class: 'icon-btn danger', type: 'button', title: 'Remover', 'aria-label': 'Remover' }, icon('trash'));
-        up.disabled = i === 0;
-        up.addEventListener('click', () => { [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); });
-        del.addEventListener('click', () => { rows.splice(i, 1); draw(); });
-        return h('div', { class: 'mo-row' }, kind, title, dur, mus, h('div', { class: 'mo-btns' }, up, del));
-      }));
+        del.addEventListener('click', () => { rows.splice(rows.indexOf(r), 1); draw(); });
+        return h('div', { class: 'md-row' }, kind, title, h('div', { class: 'md-times' }, st, h('span', { text: 'às' }), en), mus, del);
+      });
+      const addRow = h('button', { class: 'btn btn-sm btn-ghost', type: 'button' }, icon('plus'), 'Adicionar momento');
+      addRow.addEventListener('click', () => {
+        const lastRow = dayRows[dayRows.length - 1];
+        const s0 = lastRow ? lastRow.end : '08:00';
+        const at = lastRow ? rows.indexOf(lastRow) + 1 : rows.length;
+        rows.splice(at, 0, { day: d, kind: 'palestra', title: 'Curso', start: s0, end: toHm(toMin(s0) + 60), music: false });
+        draw();
+      });
+      parts.push(h('div', { class: 'md-section md-day' },
+        h('div', { class: 'md-day-head' }, h('h3', { text: dayLabel(d, days) }), h('div', { class: 'md-day-opts' }, lunch, end, apply)),
+        dayRows.length ? h('div', { class: 'md-rows' }, h('div', { class: 'md-head' }, h('span', { text: 'Tipo' }), h('span', { text: 'Nome na tela' }), h('span', { text: 'Horário' }), h('span', { text: 'Música' }), h('span')), ...lines)
+          : h('p', { class: 'muted small', text: 'Dia sem programação. Use o modelo padrão ou adicione momentos.' }),
+        h('div', { class: 'row-actions' }, addRow)));
+    });
+    wrap.replaceChildren(...parts);
   };
   draw();
-  const add = h('button', { class: 'btn btn-sm', type: 'button' }, icon('plus'), 'Adicionar momento');
-  add.addEventListener('click', () => { rows.push({ kind: 'palestra', title: 'Palestra', durationMin: 45, music: false }); draw(); });
-  const tpl = h('button', { class: 'btn btn-sm btn-ghost', type: 'button' }, 'Usar modelo pronto');
-  tpl.addEventListener('click', () => { rows = TEMPLATE.map((m) => ({ ...m })); draw(); });
+
   const save = h('button', { class: 'btn btn-primary', type: 'button' }, icon('check'), 'Salvar programação');
   const m = openModal({
-    title: 'Programação da sala',
-    description: 'A sequência de momentos e quanto tempo cada um dura. Na sala, cada momento só começa quando você liberar. Nos momentos que não são palestra, a tela mostra o nome e a contagem regressiva.',
-    content: [err, list, h('div', { class: 'row-actions' }, add, tpl)],
+    title: 'Programação do curso',
+    description: 'Coloque as datas do curso e os horários de cada dia. Na sala, cada momento só começa quando você liberar; no fim do dia, "Encerrar o dia" guarda o slide do professor para continuar no dia seguinte.',
+    content: [err, wrap],
     wide: true,
     closeLabel: 'Cancelar',
     footer: [],
@@ -212,11 +363,25 @@ function editMoments() {
   save.addEventListener('click', async () => {
     err.classList.add('hidden');
     try {
-      state.moments = await api(`/api/gestor/panels/${panelId}/moments`, { method: 'PUT', body: { moments: rows } });
+      const filled = days.filter(Boolean);
+      if (filled.length && filled.length !== days.length) throw new Error('Preencha a data de todos os dias (ou deixe todas em branco).');
+      if (new Set(filled).size !== filled.length) throw new Error('Há dois dias com a mesma data.');
+      if ([...filled].sort().join() !== filled.join()) throw new Error('Coloque as datas em ordem: dia 1 primeiro.');
+      const list = [];
+      for (const r of [...rows].sort((a, b) => a.day - b.day || toMin(a.start) - toMin(b.start))) {
+        const a = toMin(r.start); const b = toMin(r.end);
+        if (!r.title.trim()) throw new Error(`Dê um nome a cada momento (dia ${r.day}).`);
+        if (a == null || b == null) throw new Error(`Preencha o horário de "${r.title}" (dia ${r.day}).`);
+        if (b <= a) throw new Error(`Em "${r.title}" (dia ${r.day}), o fim precisa ser depois do início.`);
+        list.push({ day: r.day, kind: r.kind, title: r.title.trim(), start: r.start, durationMin: b - a, music: r.music });
+      }
+      await api(`/api/gestor/panels/${panelId}`, { method: 'PATCH', body: { courseDays: filled } });
+      state.moments = await api(`/api/gestor/panels/${panelId}/moments`, { method: 'PUT', body: { moments: list } });
+      if (state.live) state.live.courseDays = filled;
       m.close();
       toast('Programação salva.', 'ok');
       renderMoments();
-    } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+    } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); err.scrollIntoView({ block: 'nearest' }); }
   });
 }
 
@@ -566,7 +731,7 @@ setInterval(() => {
   if (state.live.pres) { const pg = document.getElementById('pr-page'); if (pg) pg.textContent = presPageText(state.live.pres); renderStatus(); }
   const el = document.getElementById('mn-time');
   const cur = state.live.moment;
-  if (el && cur) el.textContent = clock(cur.startedAt + cur.durationMin * 60e3 - serverNow());
+  if (el && cur) el.textContent = clock(momentEnd(cur) - serverNow());
 }, 500);
 
 loadLibrary();

@@ -210,6 +210,7 @@ function render() {
   }
 
   const box = $('panels');
+  renderFilter();
   if (!state.panels.length) {
     const btn = h('button', { class: 'btn btn-primary', type: 'button', onclick: createPanel }, icon('plus'), 'Criar o primeiro painel');
     box.replaceChildren(h('div', { class: 'empty' },
@@ -218,7 +219,95 @@ function render() {
       btn));
     return;
   }
-  box.replaceChildren(...state.panels.map(panelCard));
+  const shown = state.panels.filter((p) => filter === 'todos' || STATUS[courseStatus(p)].group === filter);
+  if (!shown.length) {
+    box.replaceChildren(h('div', { class: 'empty' }, h('h2', { text: FILTERS.find((f) => f.id === filter).empty }),
+      h('p', { text: 'Coloque as datas do curso no menu ⋮ de cada sala ("Datas do curso") ou em "Controlar sala › Editar programação".' })));
+    return;
+  }
+  box.replaceChildren(...shown.map(panelCard));
+}
+
+// ---------- Situação do curso (pelas datas) ----------
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const STATUS = {
+  semdata: { label: 'Sem data', badge: 'badge', group: 'previsto' },
+  previsto: { label: 'Previsto', badge: 'badge badge-info', group: 'previsto' },
+  andamento: { label: 'Em andamento', badge: 'badge badge-live', group: 'andamento' },
+  concluido: { label: 'Concluído', badge: 'badge badge-done', group: 'concluido' },
+};
+const FILTERS = [
+  { id: 'todos', label: 'Todos', empty: 'Nenhuma sala' },
+  { id: 'previsto', label: 'Previstos', empty: 'Nenhum curso previsto' },
+  { id: 'andamento', label: 'Em andamento', empty: 'Nenhum curso em andamento hoje' },
+  { id: 'concluido', label: 'Concluídos', empty: 'Nenhum curso concluído' },
+];
+let filter = localStorage.getItem('nexum-filtro-salas') || 'todos';
+if (!FILTERS.some((f) => f.id === filter)) filter = 'todos';
+
+function courseStatus(p) {
+  const days = p.courseDays || [];
+  if (!days.length) return 'semdata';
+  const t = isoToday();
+  if (t < days[0]) return 'previsto';
+  if (t > days[days.length - 1]) return 'concluido';
+  return 'andamento';
+}
+
+function datesText(days) {
+  if (!days || !days.length) return '';
+  const f = (d) => { const [y, m, dd] = d.split('-'); return `${dd}/${m}`; };
+  const y = days[days.length - 1].slice(0, 4);
+  const txt = days.length === 1 ? `${f(days[0])}/${y}` : days.length === 2 ? `${f(days[0])} e ${f(days[1])}/${y}` : `${f(days[0])} a ${f(days[days.length - 1])}/${y}`;
+  return `${txt} · ${days.length} dia${days.length > 1 ? 's' : ''}`;
+}
+
+function renderFilter() {
+  const bar = $('panel-filter');
+  bar.classList.toggle('hidden', !state.panels.length);
+  bar.replaceChildren(...FILTERS.map((f) => {
+    const n = f.id === 'todos' ? state.panels.length : state.panels.filter((p) => STATUS[courseStatus(p)].group === f.id).length;
+    const b = h('button', { type: 'button', role: 'tab', class: `seg${filter === f.id ? ' on' : ''}`, 'aria-selected': filter === f.id ? 'true' : 'false' },
+      f.label, h('span', { class: 'seg-n', text: String(n) }));
+    b.addEventListener('click', () => { filter = f.id; localStorage.setItem('nexum-filtro-salas', filter); render(); });
+    return b;
+  }));
+}
+
+async function courseDatesDialog(p) {
+  const d = p.courseDays || [];
+  const ok = await formDialog({
+    title: 'Datas do curso',
+    description: 'Os dias em que o curso acontece. Elas definem se a sala aparece em Previstos, Em andamento ou Concluídos, e os dias da programação. Deixe em branco os dias que não usar.',
+    submitLabel: 'Salvar datas',
+    fields: [
+      { name: 'd1', label: 'Dia 1', type: 'date', value: d[0] || '', required: false },
+      { name: 'd2', label: 'Dia 2', type: 'date', value: d[1] || '', required: false },
+      { name: 'd3', label: 'Dia 3', type: 'date', value: d[2] || '', required: false, hint: d.length > 3 ? `Este curso tem ${d.length} dias: os demais continuam salvos.` : 'Mais de 3 dias? Use "Controlar sala › Editar programação".' },
+    ],
+    onSubmit: (v) => {
+      const list = [v.d1, v.d2, v.d3].filter(Boolean).concat(d.slice(3));
+      return api(`/api/gestor/panels/${p.id}`, { method: 'PATCH', body: { courseDays: list } });
+    },
+  });
+  if (ok) { toast('Datas do curso salvas.', 'ok'); reloadPanels(); }
+}
+
+async function deletePanelForever(p) {
+  const ok = await formDialog({
+    title: `Excluir "${p.name}" definitivamente?`,
+    description: 'Apaga a sala e todos os dados dela: slides e arquivos enviados, telas de projeção, programação, mensagens, histórico e o login do professor. Os links das telas param de funcionar. NÃO dá para desfazer.',
+    submitLabel: 'Excluir definitivamente',
+    danger: true,
+    fields: [{ name: 'confirm', label: 'Para confirmar, digite EXCLUIR', hint: 'O conteúdo do Repositório (PDFs e vídeos da organização) não é apagado.' }],
+    onSubmit: (v) => {
+      if (v.confirm.trim().toUpperCase() !== 'EXCLUIR') throw new Error('Digite EXCLUIR para confirmar.');
+      return api(`/api/gestor/panels/${p.id}`, { method: 'DELETE' });
+    },
+  });
+  if (ok) { toast('Sala excluída definitivamente.', 'ok'); reloadPanels(); }
 }
 
 function panelCard(p) {
@@ -227,10 +316,13 @@ function panelCard(p) {
   else if (p.blocked === 'fora-do-periodo') status = h('span', { class: 'badge badge-warn' }, h('span', { class: 'dot' }), 'Fora do horário');
   else status = h('span', { class: 'badge badge-ok' }, h('span', { class: 'dot' }), 'Ativo');
   const period = periodText(p);
+  const cs = courseStatus(p);
+  const course = h('span', { class: STATUS[cs].badge, text: STATUS[cs].label });
 
   const more = h('button', { class: 'icon-btn', type: 'button', title: 'Mais opções', 'aria-label': 'Mais opções' }, icon('more'));
   more.addEventListener('click', () => popupMenu(more, [
     { label: 'Enviar mensagem ao palestrante', icon: 'edit', onClick: () => messageDialog([{ id: p.id, name: p.name, active: p.active }], [p.id]) },
+    { label: 'Datas do curso', icon: 'clock', onClick: () => courseDatesDialog(p) },
     { label: 'Período de acesso', icon: 'clock', onClick: async () => { if (await periodDialog(p)) { toast('Período de acesso atualizado.', 'ok'); reloadPanels(); } } },
     { label: 'Controlar sala (programação, pausas, música, QR, vídeos)', icon: 'monitor', onClick: () => window.open(`sala.html?id=${p.id}`, `sala-${p.id}`) },
     { label: 'Duração da palestra (sem programação)', icon: 'clock', onClick: () => changeDuration(p) },
@@ -242,20 +334,25 @@ function panelCard(p) {
     { label: 'Renomear painel', icon: 'edit', onClick: () => renamePanel(p) },
     { label: 'Alterar login', icon: 'key', onClick: () => changePanelLogin(p) },
     { label: p.active ? 'Desativar painel' : 'Ativar painel', icon: 'power', onClick: () => togglePanel(p) },
+    { label: 'Excluir sala definitivamente', icon: 'trash', onClick: () => deletePanelForever(p) },
   ]));
 
   const head = h('div', { class: 'panel-head' },
     h('div', { class: 'panel-title' },
       h('h2', { text: p.name }),
       h('div', { class: 'panel-meta' },
+        course,
         status,
+        p.courseDays && p.courseDays.length ? h('span', { class: 'panel-dates', text: datesText(p.courseDays) }) : null,
         h('span', {}, 'Login: ', h('code', { text: p.username || '—' })),
         h('span', { text: `· ${p.slideCount} slide${p.slideCount === 1 ? '' : 's'}` }),
         p.durationMin ? h('span', { text: `· duração ${fmtDuration(p.durationMin)}` }) : null,
         period ? h('span', { text: `· ${period}` }) : null)),
     h('div', { class: 'panel-actions' },
       h('button', { class: 'btn btn-sm', type: 'button', onclick: () => openPanelPage(p.id), title: 'Abre o painel do professor para enviar e organizar os slides' }, icon('upload'), 'Preparar slides'),
-      h('button', { class: 'btn btn-sm', type: 'button', onclick: () => changePanelPassword(p) }, icon('key'), 'Trocar senha'),
+      cs === 'concluido'
+        ? h('button', { class: 'btn btn-sm btn-danger', type: 'button', onclick: () => deletePanelForever(p), title: 'Apaga a sala e todos os dados dela, sem volta' }, icon('trash'), 'Excluir sala')
+        : h('button', { class: 'btn btn-sm', type: 'button', onclick: () => changePanelPassword(p) }, icon('key'), 'Trocar senha'),
       more));
 
   const addScreen = h('button', { class: 'btn btn-sm btn-ghost', type: 'button', onclick: () => createScreen(p) }, icon('plus'), 'Adicionar tela');
@@ -368,8 +465,16 @@ async function createPanel() {
       { name: 'name', label: 'Nome do painel', hint: 'Exemplo: "Palestra de abertura – Auditório"' },
       { name: 'username', label: 'Login do professor', hint: 'Letras, números, ponto, hífen ou sublinhado. Sem espaços.' },
       { name: 'password', label: 'Senha do professor', type: 'password', autocomplete: 'new-password', hint: 'Pelo menos 8 caracteres.' },
+      { name: 'd1', label: 'Data do curso – dia 1', type: 'date', required: false },
+      { name: 'd2', label: 'Dia 2 (se tiver)', type: 'date', required: false },
+      { name: 'd3', label: 'Dia 3 (se tiver)', type: 'date', required: false },
     ],
-    onSubmit: (v) => api('/api/gestor/panels', { method: 'POST', body: { name: v.name, username: v.username.trim(), password: v.password } }),
+    onSubmit: async (v) => {
+      const p = await api('/api/gestor/panels', { method: 'POST', body: { name: v.name, username: v.username.trim(), password: v.password } });
+      const days = [v.d1, v.d2, v.d3].filter(Boolean);
+      if (days.length) await api(`/api/gestor/panels/${p.id}`, { method: 'PATCH', body: { courseDays: days } });
+      return p;
+    },
   });
   if (ok) { toast('Painel criado.', 'ok'); reloadPanels(); }
 }

@@ -242,7 +242,7 @@ function fmtCountdown(ms) {
   return fmtTime(Math.max(0, Math.ceil(ms / 1000)));
 }
 
-const momentEnd = (m) => (m && m.startedAt ? m.startedAt + m.durationMin * 60e3 : null);
+const momentEnd = (m) => (m && (m.endsAt || (m.startedAt ? m.startedAt + m.durationMin * 60e3 : null))) || null;
 
 let bannerKey = '';
 function renderMode() {
