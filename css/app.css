@@ -261,3 +261,11 @@ html, body { overflow-x: clip; }
   .menu button { padding: 12px 10px; font-size: 15px; }
 }
 .install-app { margin-top: 10px; color: var(--faint); }
+/* Aviso de nova versão do app */
+.nx-update {
+  position: fixed; z-index: 100; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 10px;
+  width: max-content; max-width: calc(100vw - 24px); padding: 10px 12px 10px 16px;
+  border-radius: 14px; background: #10192b; color: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 14px;
+}
+.nx-update .btn-ghost { color: #c9d3e6; }

@@ -3,7 +3,7 @@
   "short_name": "NEXUM",
   "description": "Projetando experiências, conectando conhecimento.",
   "lang": "pt-BR",
-  "id": "./",
+  "id": "/nexum-projection/",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
