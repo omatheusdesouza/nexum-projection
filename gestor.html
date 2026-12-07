@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gestor · NEXUM PROJECTION</title>
   <link rel="icon" href="img/nexum-icone.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NEXUM">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#030b1a">
+  <script src="js/pwa.js" defer></script>
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/slides.css">
   <link rel="stylesheet" href="css/gestor.css">
@@ -20,6 +28,7 @@
     </nav>
     <div class="spacer"></div>
     <span id="live-conn" class="conn-dot" title="Conexão em tempo real"></span>
+    <button class="btn btn-ghost btn-sm hidden" type="button" data-install-app title="Instalar o NEXUM como app neste computador ou celular">Instalar app</button>
     <button class="btn btn-ghost btn-sm" id="btn-my-password" type="button"></button>
     <button class="btn btn-ghost btn-sm" id="btn-logout" type="button"></button>
   </header>

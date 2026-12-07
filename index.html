@@ -6,6 +6,13 @@
   <title>Entrar · NEXUM PROJECTION</title>
   <meta name="theme-color" content="#030b1a">
   <link rel="icon" href="img/nexum-icone.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NEXUM">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <script src="js/pwa.js" defer></script>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body class="theme-dark login-body">
@@ -52,6 +59,7 @@
       </div>
 
       <p class="login-foot">Acesso restrito a professores e gestão.</p>
+      <button class="btn btn-ghost btn-sm btn-block hidden install-app" type="button" data-install-app>Instalar o NEXUM como app</button>
     </div>
   </main>
   <script type="module" src="js/login.js"></script>

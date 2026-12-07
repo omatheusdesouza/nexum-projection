@@ -259,3 +259,4 @@ html, body { overflow-x: clip; }
   select.compact { height: 38px; font-size: 15px; }
   .menu button { padding: 12px 10px; font-size: 15px; }
 }
+.install-app { margin-top: 10px; color: var(--faint); }
