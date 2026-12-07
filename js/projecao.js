@@ -51,6 +51,12 @@ function waitingScreen(sub) {
   s.className = 'w-sub';
   s.textContent = sub;
   box.append(t, s);
+  // Assinatura dos 10 anos da Excelência Educação em todas as telas de espera.
+  const sig = document.createElement('img');
+  sig.className = 'w-10anos';
+  sig.src = 'img/excelencia-10-anos.png';
+  sig.alt = 'Excelência Educação · 10 anos';
+  box.append(sig);
   return box;
 }
 

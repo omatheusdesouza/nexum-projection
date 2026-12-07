@@ -7,6 +7,7 @@ body.projection.idle, body.projection.idle * { cursor: none !important; }
   color: #e8ebf1; background: radial-gradient(ellipse at center, #171b24 0%, #000 75%);
 }
 .waiting .w-title { font-size: clamp(22px, 3.4vw, 46px); font-weight: 650; padding: 0 5vw; }
+.waiting .w-10anos { position: absolute; left: 50%; bottom: 5vh; transform: translateX(-50%); width: min(30vw, 420px); height: auto; opacity: .95; pointer-events: none; }
 .waiting .w-logo { max-width: 38vw; max-height: 30vh; margin: 0 auto 2vh; object-fit: contain; }
 
 /* Tela preta e tela de espera (cobrem a janela inteira) */

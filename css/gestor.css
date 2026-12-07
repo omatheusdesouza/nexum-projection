@@ -196,3 +196,12 @@
 .badge-info { background: var(--accent-soft); color: var(--accent); }
 .badge-done { background: var(--surface-3); color: var(--muted); }
 .live-hidden-note { grid-column: 1 / -1; text-align: center; margin: 4px 0 0; }
+
+/* Importar agenda */
+.agenda-list { display: grid; gap: 6px; max-height: 52vh; overflow: auto; margin-top: 10px; }
+.agenda-row { display: grid; grid-template-columns: auto 92px minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--line, #2a3242); border-radius: 8px; cursor: pointer; }
+.agenda-row input { margin-top: 3px; }
+.agenda-date { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
+.agenda-name { display: grid; gap: 2px; min-width: 0; }
+.agenda-name small { opacity: .7; }
+@media (max-width: 560px) { .agenda-row { grid-template-columns: auto minmax(0, 1fr); } .agenda-date { grid-column: 2; } .agenda-name { grid-column: 2; } }

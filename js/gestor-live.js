@@ -166,16 +166,19 @@ export function createLiveView(grid, { socket, onMessage, onOpenPanel }) {
     }
   }
 
-  /** Curso concluído: a última data já passou ou o último dia foi encerrado ("Encerrar o curso"). Sai do Ao vivo. */
-  function concluded(p) {
+  /** Fora do Ao vivo: 'done' = concluído (última data passou ou "Encerrar o curso"); 'future' = curso que ainda não chegou. */
+  function offLive(p) {
     const days = (p.live && p.live.courseDays) || [];
-    if (!days.length) return false;
+    if (!days.length) return null;
     const d = new Date(serverNow());
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    if (today > days[days.length - 1]) return true;
+    if (today > days[days.length - 1]) return 'done';
+    if (p.live && p.live.moment) return null;
+    if (today < days[0]) return 'future';
     const closed = p.live && p.live.dayClosed;
-    return !!closed && closed >= days.length && !(p.live && p.live.moment);
+    return closed && closed >= days.length ? 'done' : null;
   }
+  const concluded = (p) => offLive(p) !== null;
 
   let lastList = [];
   function renderAll(list) {
@@ -183,15 +186,18 @@ export function createLiveView(grid, { socket, onMessage, onOpenPanel }) {
     panels.clear();
     for (const p of list) panels.set(p.id, p);
     const shown = list.filter((p) => !concluded(p));
-    const hidden = list.length - shown.length;
+    const done = list.filter((p) => offLive(p) === 'done').length;
+    const future = list.length - shown.length - done;
     for (const [id, c] of cards) if (!shown.some((p) => p.id === id)) { c.el.remove(); cards.delete(id); }
     grid.querySelector('.live-hidden-note')?.remove();
-    const note = hidden ? h('p', { class: 'live-hidden-note muted small' },
-      `${hidden} curso${hidden > 1 ? 's concluídos não aparecem' : ' concluído não aparece'} aqui. Veja em Painéis › Concluídos.`) : null;
+    const parts = [];
+    if (future) parts.push(`${future} curso${future > 1 ? 's previstos' : ' previsto'} (aparece${future > 1 ? 'm' : ''} aqui no dia) · Painéis › Previstos`);
+    if (done) parts.push(`${done} curso${done > 1 ? 's concluídos' : ' concluído'} · Painéis › Concluídos`);
+    const note = parts.length ? h('p', { class: 'live-hidden-note muted small' }, 'Fora desta tela: ' + parts.join(' · ') + '.') : null;
     if (!shown.length) {
       grid.replaceChildren(h('div', { class: 'empty' },
         h('h2', { text: list.length ? 'Nenhum curso em andamento' : 'Nenhum painel criado ainda' }),
-        h('p', { text: list.length ? 'Os cursos concluídos saem daqui sozinhos. Veja-os em Painéis › Concluídos.' : 'Crie os painéis na aba "Painéis". Eles aparecem aqui durante o evento.' })));
+        h('p', { text: list.length ? 'Aqui aparecem só os cursos do dia. Os previstos entram sozinhos na data, e os concluídos saem sozinhos.' : 'Crie os painéis na aba "Painéis". Eles aparecem aqui durante o evento.' })));
       return;
     }
     grid.querySelector('.empty')?.remove();

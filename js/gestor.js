@@ -3,6 +3,7 @@ import { api, h, icon, toast, formDialog, confirmDialog, popupMenu, copyText, lo
 import { renderThumb } from './slides.js';
 import { fileUrl, uploadLogo } from './backend.js';
 import { createLiveView } from './gestor-live.js';
+import { importAgendaDialog, missingFromAgenda } from './agenda-2027.js';
 import { messageDialog, openTrash, periodDialog, periodText, downloadPdf, createHistory } from './gestor-tools.js';
 
 const ASPECTS = [
@@ -49,6 +50,8 @@ $('btn-logout').append(icon('logout'), 'Sair');
 $('btn-logout').addEventListener('click', logout);
 $('btn-new-panel').append(icon('plus'), 'Novo painel');
 $('btn-new-panel').addEventListener('click', createPanel);
+$('btn-agenda').append(icon('clock'), 'Importar agenda 2027');
+$('btn-agenda').addEventListener('click', () => importAgendaDialog(state.panels, reloadPanels));
 $('btn-branding').append(icon('monitor'), 'Tela de espera');
 $('btn-branding').addEventListener('click', brandingDialog);
 $('btn-clear-all').append(icon('trash'), 'Excluir todos os slides');
@@ -209,6 +212,7 @@ function render() {
     note.classList.add('hidden');
   }
 
+  $('btn-agenda').classList.toggle('hidden', !missingFromAgenda(state.panels).length);
   const box = $('panels');
   renderFilter();
   if (!state.panels.length) {
