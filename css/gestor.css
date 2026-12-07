@@ -109,8 +109,8 @@
 .panel-card { overflow: hidden; }
 .panel-card.is-off { opacity: .78; }
 .panel-head { display: flex; align-items: center; gap: 14px; padding: 18px 20px; flex-wrap: wrap; }
-.panel-title { display: grid; gap: 6px; min-width: 0; flex: 1; }
-.panel-title h2 { overflow-wrap: anywhere; }
+.panel-title { display: grid; gap: 6px; min-width: 0; flex: 1 1 280px; }
+.panel-title h2 { overflow-wrap: break-word; }
 .panel-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .panel-meta code {
   padding: 2px 7px; border-radius: 6px; background: var(--surface-3); color: var(--text);

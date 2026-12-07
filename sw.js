@@ -1,7 +1,7 @@
 // NEXUM PROJECTION como app: guarda as telas do site para abrir rápido e mostrar algo mesmo sem internet.
 // Sempre tenta a versão nova na internet primeiro; a cópia guardada só é usada se a rede falhar.
 // O Supabase (dados, arquivos e tempo real) nunca passa por aqui.
-const CACHE = 'nexum-v1';
+const CACHE = 'nexum-v2';
 const SHELL = ['./', './index.html', './gestor.html', './painel.html', './sala.html', './projecao.html', './retorno.html', './remoto.html',
   './css/app.css', './manifest.webmanifest', './img/nexum-logo.webp', './img/nexum-icone.svg', './img/app-192.png'];
 
